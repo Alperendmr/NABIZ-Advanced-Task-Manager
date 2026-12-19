@@ -4,10 +4,8 @@
 
 NABIZ, Windows 10 ve 11 için bir görev yöneticisi ve sistem izleme uygulamasıdır. Windows Görev Yöneticisi'nin yaptıklarını akıcı ve sade bir arayüzde sunar; üzerine daha fazla ayrıntı, ağ araçları ve kişiselleştirme ekler.
 
-<!-- Ekran görüntüleri: resimleri docs/screenshots klasörüne yükleyin, sonra bu satırı ve alttaki kapanış satırını silin.
 ![İşlemler](docs/screenshots/processes.png)
 ![Performans](docs/screenshots/performance.png)
--->
 
 ## İndirme
 
