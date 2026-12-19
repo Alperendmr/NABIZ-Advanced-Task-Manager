@@ -1,0 +1,629 @@
+NABIZ - Advanced Task Manager & Monitoring Tool
+NASIL DERLENIR VE CALISTIRILIR
+==============================
+
+1) BIR KEZ YAPILACAK KURULUM
+   - Windows'ta "Terminal" veya "PowerShell" ac ve sunu yaz:
+         winget install Microsoft.DotNet.SDK.10
+     (Kurulum bitince terminali kapatip yeniden ac. Visual Studio 2026 kuruluysa .NET 10 SDK
+      zaten vardir, bu adim gerekmez.)
+   - Kontrol: terminale   dotnet --version   yaz. 10.x.x gibi bir sayi gorursen hazirsin.
+
+2) PROJEYI HAZIRLA
+   - Bu zip'i bir klasore cikar (ornek: C:\Nabiz).
+   - ESKI projenin "bin" ve "obj" klasorleri varsa SIL (eski dosyalar karismasin).
+   - Klasorde su dosyalar olmali:
+       App.xaml, App.xaml.cs, MainWindow.xaml, MainWindow.xaml.cs,
+       Models.cs, Converters.cs, LineChart.cs, Native.cs, Hardware.cs, NetMon.cs,
+       Loc.cs, LocData.cs,
+       Nabiz.csproj, Themes\Dark.xaml, Themes\Light.xaml
+
+3) DENEMEK ICIN (exe yapmadan)
+   - run.bat dosyasina cift tikla.  (Ya da klasorde terminal acip:  dotnet run)
+
+4) EXE YAPMAK ICIN
+   - build.bat dosyasina cift tikla. Birkac dakika surer (ilk seferde paketler iner,
+     internet gerekir).
+   - Bitince exe burada olur:   publish\Nabiz.exe
+   - Bu tek dosyayi istedigin bilgisayara kopyalayip calistirabilirsin
+     (icinde .NET var, ayrica kurulum gerekmez).
+
+5) YONETICI IZNI
+   - Bazi islemleri sonlandirmak, hizmetleri yonetmek, sistem baslangic kayitlarini
+     degistirmek icin yonetici izni gerekir.
+   - Uygulamada: Ayarlar > "Yonetici olarak yeniden baslat".
+   - Her zaman yonetici acilsin istersen Nabiz.csproj icindeki manifest metninde (asInvoker satiri)
+     asInvoker yerine requireAdministrator yaz.
+
+6) YENI OZELLIKLER (3.0)
+   - Islem basina ag kullanimi (Ag sutunlari, Performans > Ag > Uygulamalar) icin
+     yonetici izni VE ilk derlemede TraceEvent paketinin inmesi gerekir. Yonetici
+     degilsen bu sutunlar "-" gosterir, program yine calisir.
+   - Dil: Ayarlar > Dil > English.  Kisisellestirme: Ayarlar sayfasi.
+   - Islem satirina tek tikla: altinda ayrintilar acilir. Sutun basligina sag tik: sutun secici.
+   - Ctrl+N: yeni gorev calistir.  Performans sekmesine tekrar tikla: ayrinti sayfasindan geri doner.
+   - Not: "Animasyonlar: Kapali" kucuk fare uzerine gelme animasyonlarini kapatmaz.
+
+7) HATA ALIRSAN
+   - build.bat / run.bat penceresindeki kirmizi hata satirlarini kopyalayip bana gonder.
+
+3.2 YENILIKLER
+ - Islemler: ok ile alt islemleri genisletme/daraltma (Chrome gibi), GPU adlandirmasi, ayrinti butonlari duzeltildi.
+ - Performans: cekirdek grafikleri, secimi koruyan "en cok kullanan" tablolar, disk etkin sure duzeltmesi,
+   surucu ayrintilari, ag kartina gore uygulama sekmeleri.
+ - Ag > Araclar: ping, iz surme, nslookup, port testi, genel IP, DNS ve ARP araclari.
+ - Ayarlar: cizgi kalinligi, isi haritasi, satir cizgileri, bit/sn gosterimi.
+
+3.3 HATA DUZELTMELERI VE HIZLANDIRMA
+ - Islem listesi: canli siralama artik yalnizca secili sutunu izliyor (onceden 25 sutunun hepsini izliyordu),
+   gereksiz degisiklik bildirimleri kaldirildi, is parcacigi sayisi ve ust islem tek sistem cagrisiyla okunuyor.
+ - Agac gorunumu: gruplar Gorev Yoneticisi gibi (Chrome/Edge gibi ayni uygulamanin alt islemleri kapali,
+   Explorer gibi farkli uygulamalari baslatanlar acik baslar); liste yenilenirken titreme yok.
+ - Ayrinti satiri: kaydirma ve satir geri donusumunde yanlis satirda acilma/kapanma hatasi giderildi.
+ - Secili islem takibi: listeyi elle kaydirdiysaniz zorla geri goturmuyor.
+ - Ag baglantilari: netstat yerine Windows IP Yardimcisi kullaniliyor (Turkce Windows'ta "Sadece kurulu"
+   suzgecinin calismama hatasi giderildi, cok daha hizli).
+ - Disk etkin suresi: Windows performans sayaclarindan (PDH) en mesgul disk okunuyor.
+ - WMI nesneleri ve hizmet tutamaclari serbest birakiliyor (uzun sure acik kalinca bellek birikmesi yok).
+ - Uygulama gecmisi bes dakikada bir kaydediliyor; hizmetlere gitmede ilk acilistaki "bulunamadi" hatasi giderildi.
+ - Performans tablolarinda bir isleme cift tiklayinca Islemler sekmesinde secilir.
+
+3.4 YENILIKLER
+ - Kucuk pencere: islem ayrintilari tablonun gorunen genisligine sigar (butonlar alt satira gecer),
+   sutun basliginda siralama oku her zaman gorunur, kartlardaki uzun degerler "..." ile kisalir,
+   yan menu ve kutucuk duzeni animasyonla degisir.
+ - Islem tablosu: CPU / Bellek / Disk degerleri dikeyde ortalandi, sutun baslik rengi notr gri.
+ - Agac gorunumu: kapali grup satiri tum alt islemlerin toplamini gosterir; agacta sutuna tiklayinca
+   gruplar icinde siralar; klavyede sol/sag ok ile daralt/genislet; daralt/genislet dugmeleri yalnizca
+   agac acikken gorunur; secili islem kapanan grupta kalirsa secim grup satirina gecer.
+ - Sutunlar: menu uzunsa kaydirilir (alttaki ogeler artik kaybolmuyor), "Tumunu goster" eklendi,
+   sutun sirasi ve genislikleri hatirlaniyor.
+ - Performans: "Tum cekirdekleri goster" artik tam genislikte ayri bir kart; grafikler acilistan beri
+   kaydedildigi icin bos kalmiyor; ayar hatirlaniyor. "En cok kullanan" tablolari renkli ve simgeli.
+ - Ag araclari: DNS sunucusu ve kayit turu secimi, ping sayisi/surekli ping, yol analizi (pathping),
+   HTTP testi, Wi-Fi profilleri, ag istatistikleri, proxy ayari, ag baglantilari paneli.
+ - Ayarlar: bit/sn secenegi artik yalnizca ag hizlarini etkiler (disk hizlari bayt/sn kalir), Gbps eklendi.
+
+3.5 YENILIKLER
+ - Kaydirma: tablolar artik piksel piksel kayiyor; acik ayrinti alani ve agac gruplari tek tekerlek
+   hareketinde atlanmiyor (sanallastirma acik kaldigi icin hizli).
+ - Performans ayrintilari: "en cok kullanan" ve surucu/adaptor tablolarinda sag tik menusu (isleme git,
+   sonlandir, oncelik, dosya konumu, ozellikler, kopyala...). Dar pencerede bilgiler ve tablo alt alta dizilir;
+   tablo sutunlari okunakli genislikte, sigmazsa yatay kayar; uzun yazilar ipucu olarak gorunur.
+ - Ag araclari yeniden tasarlandi: solda arac listesi, sagda yalnizca o aracin adimlari, ne ise yaradigi,
+   sonucun nasil okunacagi ve anlasilir bir sonuc ozeti (ornegin "4/4 yanit, ortalama 18 ms, baglanti iyi").
+ - Ayarlar > Efektler: Mica/Akrilik pencere arka plani (Windows 11), pencere koseleri, sayfa gecisi turu,
+   animasyon hizi, kart golgesi, kart buyume efekti, grafik izgarasi, yumusak grafik egrisi, acilis animasyonu.
+ - Hiz: gecmis tablosu yalnizca etkin siralama sutununu izler; grafiklerde dolgu kapaliysa gereksiz cizim yok;
+   yayin derlemesi ReadyToRun ile (daha hizli acilis).
+
+3.6 YENILIKLER
+ - Agac: tur suzgeci (Uygulamalar vb.) aciksa, uyan islemin alt islemleri de gorunur; ornegin Uygulamalar'da
+   Explorer > Chrome acilinca Chrome'un arka plan alt islemleri listelenir. Suzgecte gorunmeyen kapali bir ust
+   islem artik altindakileri gizlemiyor.
+ - Donanim ayrintilari: grafik daha yuksek; bilgiler ve tablo yari yariya yan yana. Tablo dar kalirsa sagdaki
+   az onemli sutunlar gizlenir, ad ve ana olcu her zaman okunur.
+ - Kullanicilar: Windows'un kendi hesaplari (SYSTEM, hizmet hesaplari, DWM, UMFD...) tek satirda toplanir
+   (istenirse ayri gosterilir); her kullanici icin oturum, disk, ag ve en cok CPU kullanan islem.
+ - Ayarlar: kart saydamligi (opak / hafif saydam / cam), kart kenarliklari, satir vurgusu, yazi yumusatma,
+   degrade grafik dolgusu.
+ - Bellek ve hiz: islemler Gorev Yoneticisi'nin yontemiyle tek sistem cagrisindan okunuyor (her saniye
+   yuzlerce nesne uretilmiyor, islemler her saniye acilmiyor); Bellek sutunu Gorev Yoneticisi ile ayni olcu
+   (ozel calisma kumesi); cop toplayici bellek tasarrufu kipinde; birkac dakikada bir bellek sikistirilir;
+   pencere simge durumuna kucultulunce bellek Windows'a geri verilir; ag izleme tamponu 64 MB'tan 8 MB'a indi.
+
+3.7 YENILIKLER
+ - Agac siralamasi: bir islem grubu artik alt islemleriyle birlikte toplam degerine gore siralanir
+   (ornegin Bellek'e gore siralarken 2 GB'lik "Memory Compression" alt islemi olan System en uste cikar).
+ - "Tum cekirdekleri goster": islemci karti sola yerlesir, cekirdekler kartin icinden saga dogru acilarak
+   cikar (kapatinca geri katlanir).
+ - Disk surucu ayrintilari: dugmeler (Surucuyu ac, Ozellikler...) en ustte ve her pencere boyutunda gorunur;
+   bilgiler sigmazsa kendi icinde kayar. Secili surucuye tekrar tiklamak veya X ile ayrintilar kapanir.
+ - Ag araclari: kucuk pencerede de Calistir/Durdur dugmeleri hep gorunur, girdiler kendi icinde kayar.
+ - Uygulama gecmisi kutucuklari: sayi ve "calisiyor" bilgisi iki satir; dar pencerede 3+2 dizilir;
+   Durum sutunlari genisletildi.
+ - Ayarlar > Kullanim kolayligi: bildirim alani simgesi (ustune gelince CPU/RAM), kucultunce/kapatinca
+   arka planda calisma, Ctrl+Alt+N ile her yerden ac/gizle, Windows ile gizli baslama, yuksek kullanim
+   uyarisi (%80/%90/%95, 20 sn), ayarlari disa/ice aktarma.
+ - Tek kopya: Nabiz ikinci kez acilirsa yeni pencere acilmaz, calisan pencere one gelir.
+ - Hiz: pencere gizliyken yalnizca toplam CPU/RAM okunur (islem listesi ve donanim okumalari durur).
+
+NOT (.vs klasoru): Visual Studio, cozumun yanina kendi gizli ".vs" onbellek klasorunu olusturur
+(IntelliSense ve tasarim zamani derleme bilgileri). Uygulamayla ilgisi yoktur, silinmesi zararsizdir,
+VS her acilista yeniden olusturur. "Nabiz (3)" gibi adlar, zip ayni klasore tekrar cikarildiginda Windows'un
+verdigi adlardir; eski klasoru silip yenisini ayni yere cikarmak yeterlidir.
+
+3.8 YENILIKLER
+ - Agac: grup satiri acik da kapali da olsa kendisi + tum alt islemlerinin TOPLAMINI gosterir (acinca deger
+   artik birden dusmuyor); rozetteki sayi tum alt islemlerin sayisi. Siralama da ayni toplamla yapilir.
+ - Agac cizgileri yeniden yazildi: ust seviyelerin dikey cizgileri devam eder; "Arka plan" gibi suzgeclerde
+   gorunmeyen ust islemler atlanir, bosta sarkan cizgi kalmaz. Arama yapilirken liste duz gosterilir.
+ - "Tumunu genisletir / Tumunu daralt" dugmeleri yazili (dar pencerede yalnizca ok).
+ - Adini yazarak bulma tum tablolarda (Islemler, Hizmetler, Gecmis, Baslangic, Kullanicilar, Baglantilar):
+   "st" -> steam; uygulamalar once gelir; ayni harfe tekrar basmak siradakine gecer; Turkce harfler
+   sadelestirilir; yazilan tablonun sag ustunde gorunur; kapali gruptaki islem bulunursa grup acilir.
+ - Islem ayrintilari: canli siralamada her saniye yeniden acilip goz kirpmiyor; aciklama yoksa islem adi,
+   okunamayan yol/komut satiri icin aciklama gosterilir.
+ - Titreme: performans ayrinti tablolarinda sira degisince satirlar yerinde guncellenir.
+ - Disk ayrintisi: suruculer tablosunda her surucunun I/O, okuma ve yazma hizi.
+ - Ag ayrintisi: toplam hiz yalnizca gercek ag kartlarindan hesaplanir (sanal kartlar iki kez sayilmiyor);
+   kart tablosunda Durum sutunu (Internet baglantisi / Yerel / Sanal). Kart sekmesinde, o karttan GERCEKTEN
+   gecen uygulama trafigi gosterilir (eskiden kartta yalnizca bir soket acik diye uygulamanin tum trafigi
+   yaziliyordu).
+ - Uygulama gecmisi: ust bolum iki satir (dar pencerede ust uste binmez); tum tablolarda sutun basligina
+   sag tik ya da "Sutunlar" dugmesi ile sutun gizleme (hatirlanir).
+ - Baslangic: "Son BIOS suresi"; "baslangic etkisi tahminidir" notu artik tablonun altinda, satirlarin
+   ustune binmiyor.
+ - Ag araclari sadelesti: 7 arac, gunluk dille; her aracin Komut Istemi karsiligi gosterilir ve kopyalanir.
+ - Uygulama simgesi: gorev cubugu, pencere basligi, exe ve bildirim alani. Bildirim alani ipucunda CPU, RAM,
+   GPU ve Disk. Istege bagli: simgede canli CPU cubugu; islem sonlandirmadan once her zaman sor.
+ - Derleme: yayin derlemesinde pdb uretilmez, tam iyilestirme; build.bat arm64 / x86 secenekleri.
+
+3.9 YENILIKLER
+ - Sutunlar (tum tablolar): her sutunun basligi tam sigacak kadar en kucuk genisligi var ve sutunlar
+   oransal; bir sutunu genisletince alan sagdakilerden alinir, onlar en kucuk genisliklerine inince
+   surukleme durur. Tablo saga tasmaz, hicbir sutun yok olmaz, basliklar "..." ile kesilmez.
+   Pencere cok darsa yazilari kesmek yerine tablo yatay kayar. Genislikler oran olarak hatirlanir.
+ - Acik tema: soluk yazi, sifir degerler, vurgu, kart ve basliklarin renkleri okunakli hale getirildi
+   (WCAG 4.5:1 hedefi). Secilen ozel vurgu rengi de otomatik olarak okunur hale getirilir.
+ - Disk: kart, okuma ve yazmayi ayri gosterir; grafik iki cizgili (yazma kesik cizgi). Degerler artik
+   gercek disk sayaclarindan (islem G/C'si alt satirda). Islemler sayfasindaki Disk kutusu da okuma/yazma.
+ - Ag: kart indirme ve yuklemeyi ayri gosterir, grafik iki cizgili. Ayrinti grafikleri de iki cizgili.
+ - Yeni: Islem icin "Yeniden baslat" (dosyasindan ayni parametrelerle), "Mini pencere" (her zaman ustte
+   ozet; kart sag tik menusu ve bildirim alani menusu), "Kaynak Izleyicisi'ni ac".
+ - Hiz: kart basina ag trafigi sayimi yalnizca o liste acikken yapilir; mini pencere yokken gizli
+   modda hafif olcum surer.
+ - Simgeler klasorunde 6 farkli simge secenegi (onizleme: simge-secenekleri.png).
+
+3.10 YENILIKLER
+ - Performans > Disk: suruculer tablosunda "Okuma / Yazma" tek sutunda ve surucu adinin hemen yaninda
+   (dar tabloda da gorunur). Ag adaptorlerinde "Alinan / Gonderilen" (indirme ve yukleme) ayni sekilde.
+   Deger sigmayan sutunlar "..." ile kesilmek yerine gizlenir.
+ - Hizmetler: bir hizmete tiklayinca altinda ayrinti kutusu acilir (aciklamanin tamami, durum, baslangic
+   turu, PID ve islem, calistigi hesap, hizmet turu, calistirilan komut, bagimli oldugu ve ona bagli
+   hizmetler, islem dugmeleri). Ayni satira tekrar tiklayinca kapanir. Ust bolum iki satir, "Sutunlar" eklendi.
+ - Simge: E (Halka).
+ - Dil: dugme, menu, sutun ve sayfa basliklarinda her kelime buyuk harfle baslar (cumleler ve baglaclar
+   haric); buyuk/kucuk harf farki ceviriyi bozmaz; eksik Ingilizce metinler eklendi.
+ - Bulaniklik: %100 olcekte yazilar ekran pikseline oturtulur; kartlar uzerine gelince olceklenmek yerine
+   yukari kayar (olceklenen yazi bulaniklasiyordu); opak zeminde ClearType her katmanda acik; kuculen
+   deger yazilari uygun kipte cizilir; tum pencerede piksel yuvarlama acik.
+ - Hiz: agac grup toplamlari her saniye yeni tablo ayirmadan hesaplanir.
+
+3.11 YENILIKLER
+ - Performans ayrintilari: fareyi grafigin uzerine getirince dikey bir cizgi ve farenin yaninda o anin
+   bilgisi gorunur (ne kadar once, deger; disk icin okuma+yazma, ag icin indirme+yukleme, islemci icin
+   cekirdek suresi). Tum mantiksal islemciler acikken her cekirdek kutucugunda da calisir.
+ - Islemci ayrintisi + tum mantiksal islemciler (kucuk pencere): kart, alttaki Bilgiler ve En cok
+   kullanan kutularina en az ~280 px birakir; kutucuklar sigmazsa once sutun sayisi artar, yine sigmazsa
+   kart icinde kayar.
+ - Disk ayrintisi + surucu secimi: surucu tablosu yalnizca satirlari kadar yer kaplar, kalan alanin
+   tamami surucu ayrintilarina verilir.
+ - Hizmetler: ayrinti kutusu tablonun gorunen genisliginde; uzun aciklama ve komutlar alt satira kayar,
+   sayfa yana kaymaz.
+ - Ayarlar: Yonetici izni en ustte; yeni "her zaman yonetici olarak baslat".
+ - Gorev Yoneticisi'nden: islemci grafiginde cekirdek (kernel) suresi (kesik cizgi, ayrintida ve
+   ayarlarda acilip kapanir), "Pencereye gec" sonrasi Nabiz'i kucult.
+ - Hiz: grafik cizimlerinde nokta listeleri her karede yeniden ayrilmaz.
+
+3.12 YENILIKLER
+ - Islem agaci Gorev Yoneticisi gibi: masaustunden (explorer) ya da Windows sistem islemlerinden acilan
+   programlar artik explorer'in altina dizilmez; her uygulama yalnizca KENDI alt islemleriyle ayri bir
+   grup olur (Chrome, Steam, Visual Studio...). Gruplar kapali baslar.
+ - GPU: olcum WMI yerine Gorev Yoneticisi'nin kullandigi PDH sayaclariyla yapilir. Acilistan ~0,3 sn
+   sonra deger gelir (eskiden birkac saniye "—" gorunuyordu) ve WmiPrvSE islemcisi yorulmaz.
+ - Grafik uzerinde fare: yumusatilmis cizgi artik olcum noktalarinin tam uzerinden gecer; noktalar
+   cizginin disinda gorunmez. Bilgi kutusu veri kaydikca guncellenir; sayfa degisince ya da pencere
+   arka plana gecince kapanir.
+ - Ad: "Nabiz - Advanced Task Manager". Kenar cubugundaki "N" harfi uygulama simgesindeki halkali
+   isarete donustu (dar kenar cubugunda yalnizca isaret).
+ - Gorev Yoneticisi'nden: "GPU motoru", "Guc kullanimi" ve "Guc kullanimi egilimi" sutunlari (Sutunlar
+   menusunden acilir), bellek bilesimi cubugu (kullanimda / degistirilmis / beklemede / bos), disk
+   ortalama yanit suresi, Kullanicilar sayfasinda Baglantiyi kes / Oturumu kapat / Kullanici hesaplarini
+   yonet / Islemlerini goster, "Verimlilik modunu uygulamadan once sor" ayari.
+ - Yeni: Uygulama kurallari. Islemde sag tik > Oncelik > "Bu uygulama icin hatirla": o uygulama her
+   acildiginda oncelik ve verimlilik modu kendiliginden uygulanir. Ayarlar > Uygulama kurallari'ndan
+   kaldirilir.
+ - Hatalar: pencere konumu ve boyutu artik hatirlanir (ekran cikarildiysa ortada acilir); bazi menu
+   basliklari buyuk harf duzenine uymuyordu; ipuclari yanlislikla buyuk harfle yaziliyordu.
+
+3.13 YENILIKLER
+ - Islemler: bir isleme tiklayinca acilan ayrintilar, kapattiktan sonra yeniden tiklayinca artik her
+   zaman acilir (ucuncu tikta acilmama hatasi giderildi; hizli art arda tiklamalar da calisir). Ayrinti
+   kutusu yumusakca acilir, kapanirken katlanir.
+ - Islemler: ayrintilar acikken liste yeniden siralanmaz; acik kutu artik "flas" gibi yer degistirmez.
+   Ustte "Siralama bekletiliyor" etiketi gorunur (tiklayinca ayrinti kapanir, siralama surer). Ayarlar >
+   Duzen'den kapatilabilir. Baska sayfaya gecince liste guncel siralanir.
+ - Performans > Disk: suruculer tablosunda Okuma ve Yazma ayri sutunlar (grafikteki cizgilerin
+   renginde), Doluluk sutununda ince doluluk cubugu (%75 ustu sari, %90 ustu kirmizi). Dar pencerede
+   once onemsiz sutunlar gizlenir; surucu sutunu artik 150 px'e zorlanmaz.
+ - Surucu ayrintisi yeniden tasarlandi: doluluk cubugu, canli okuma / yazma, dugmeler ve bilgiler tek
+   bir kaydirilabilir alanda. Yer yetmiyorsa (kucuk pencere) ayrinti tablonun yerini alir, sol ustteki
+   "<" dugmesiyle listeye donulur; yer varsa tablonun altinda acilir. Hicbir sey ust uste binmez.
+ - Ag adaptorleri tablosunda da Alinan ve Gonderilen ayri sutunlar.
+ - Grafikler: Performans sayfasindaki tum donanim grafiklerinde (kartlar dahil) fareyle uzerine gelince
+   bilgi kutusunda her degerin yaninda grafikteki cizgisinin kucuk bir ornegi cizilir: kalin duz cizgi =
+   islemci / okuma / indirme, kesik cizgi = cekirdek suresi / yazma / yukleme. Isaret noktalari halkali.
+ - Ag > adaptor secimi: uygulama listesi artik bos baslamiyor. Adaptor basina trafik acilistan itibaren
+   sayilir; secilen kartta trafigi olan tum uygulamalar hemen gorunur (eskiden yalnizca kart secildikten
+   sonra veri gonderenler tek tek ekleniyordu).
+ - Sayfa basliklari turuncu yerine beyazdan (acik temada koyu laciverten) vurgu rengine yumusak gecisli;
+   secilen vurgu rengine uyar.
+ - Efektler ve animasyon:
+   * Dugmeler uzerine gelince buyumuyor (yazi bulaniklasiyordu); ince bir renk katmaniyla aydinlanir,
+     basinca koyulasir.
+   * "Animasyonlar: Kapali" artik kenar cubugu kaymasini ve sag tik menusu acilisini da kapatir; menu
+     animasyonu hiz ayarina uyar.
+   * "Tablo satirinin uzerine gelince vurgula" kapatilinca secim dugmelerinin ve sutun basliklarinin
+     vurgusu da kayboluyor, seritli satirlarin rengi siliniyordu: duzeltildi.
+   * Kart gorunumu (opak / saydam) degisince yazi yumusatma ayari aninda guncellenir.
+   * Kart ve kenar cubugu kaymalari %125 / %150 olcekte tam piksele oturur (yazi net kalir).
+   * Animasyon duzeyi ya da hizi secilince sayfa gecisi hemen onizlenir.
+   * Windows 10'da desteklenmeyen pencere arka plani ve kose secenekleri soluk (pasif) gorunur.
+   * Isi haritasi / bit gosterimi degisince islem listesi sifirlanip yanip sonmuyor.
+ - Ayarlar > Kullanim kolayligi: bildirim alani secenegi artik CPU, RAM, GPU ve disk kullanimini
+   gosterdigini yaziyor.
+ - Hiz: ag olay izleyicisi olay turunu ve alan sirasini onbellege alir (olay basina metin aramasi yok);
+   gorunumu etkilemeyen ayarlarda tum arayuz yeniden kurulmaz; grafik bilgi kutusu cizgi orneklerini
+   yalnizca renk degisince yeniden boyar; acilis animasyonu bitince animasyon saatleri birakilir.
+
+3.14 YENILIKLER
+ - Ad: "NABIZ - Advanced Task Manager & Monitoring Tool" (pencere basligi, kenar cubugu, dosya
+   ozellikleri, bildirim alani).
+ - Performans > Bellek: kullanimda / degistirilmis / beklemede / bos cubugu ve yazilari ayrinti acilir
+   acilmaz gelir (eskiden bir sonraki olcumu, 1-2 sn, bekliyordu); yeri bastan ayrilir, grafik ziplamaz.
+   Cubugun altinda her rengin ne oldugunu yazan aciklama var; cubugun bir parcasinin uzerine gelince
+   farenin yaninda o parcanin adi, miktari, yuzdesi ve anlami gorunur.
+ - Ayni gecikme baska yerlerde de giderildi:
+   * Disk ayrintisi: surucu tablosu ve ortalama yanit suresi hemen gelir.
+   * GPU / Sistem ayrintisi: monitor bilgileri yuklenir yuklenmez gorunur (onceden de okunur).
+   * Donanim bilgileri (RAM turu / hizi, GPU adi, islemci onbellekleri...): son bilinen bilgiler
+     diskten aninda gelir, tazesi arka planda okunur (WMI 1-2 sn suruyordu).
+   * Uygulama acilisi: ilk saniye her sey %0 gorunmez; ~0,3 sn sonra gercek degerler gelir.
+   * Tum mantiksal islemciler kutucuklari: gorunum acilinca yuzdeler hemen dolar.
+   * Islem ayrintilari: komut satiri ve islemin barindirdigi hizmetler WMI yerine dogrudan okunur
+     (aninda; eskiden ilk acilista 1-2 sn).
+   * Hizmetler sayfasi: liste WMI yerine dogrudan Hizmet Denetimi Yoneticisi'nden okunur (onlarca ms);
+     hizmet ayrintilari da WMI sorgusu beklemez. Dogrudan okuma olmazsa eski yol kullanilir.
+ - Islemler ve Hizmetler: ayrinti kutusu kapatilip satir secili kalirken yeniden acilinca artik
+   animasyonla acilir (eskiden animasyonsuz aniden aciliyordu). Hizmetlerde de kutu kapanirken
+   katlanir. Ilk acilista kutunun bir kare tam acik gorunup "flas" yapmasi da giderildi.
+ - Sayfa basliklari tek renk (her harf ayni renk; gecisli renk kaldirildi): koyu temada vurguya hafif
+   calan beyaz, acik temada koyu lacivert; secilen vurgu rengine uyar.
+ - Tablo sutun basliklari: her sutunun sinirinda ince dikey ayirici cizgi ve basligin altinda ince
+   cizgi; basliklar artik tek bir serit gibi gorunmez.
+ - Derleme: .NET 10'a (LTS) gecildi (.NET 8 destegi Kasim 2026'da bitti; calisma zamani daha hizli).
+   Visual Studio 2026 ile dogrudan derlenir; baska bilgisayarda .NET 10 SDK gerekir (adim 1).
+   Ayrica uygulama ici EventSource kaydi kapali (acilis biraz hizlanir), basvuru derlemesi uretilmez,
+   surum numarasina kaynak karmasi eklenmez.
+
+3.14.1
+ - Duzeltme: 3.14'te tablolar acilirken "DataGridColumnHeader baslatma islemi ozel durum dondurdu"
+   hatasi cikiyordu. Sebep: sutun basligi ayiricisini gizleyen tetikleyici, bagimlilik ozelligi
+   olmayan "Column" alanina bakiyordu. Artik dolgu basligi "tiklanamaz" ozelligiyle ayirt ediliyor.
+
+3.14.2
+ - Duzeltme: Performans > Disk ayrintisi acilinca "'Nabiz.Row' turunde 'Item' salt okunur ozelliginde
+   TwoWay baglama calisamaz" hatasi cikiyordu. Doluluk cubugu (ProgressBar) varsayilan olarak cift
+   yonlu baglaniyordu; artik tek yonlu.
+
+3.15 YENILIKLER
+ - Performans > Islemci > "Tum cekirdekleri goster": cekirdek karti artik yan tarafta degil, kartlarin
+   USTUNDE tam genislikte acilir (alttaki cikinti Islemci kartini gosterir). Buyuk pencerede kutucuklar
+   yana yayilir, daha cok sutun sigar.
+ - Ayrinti tablolari (en cok kullanan islemler, suruculer, ag kartlari, uygulamalar): pencere daralinca
+   sigmayan sutunlar artik kaybolmuyor; her satirin altinda kucuk ikinci satirda "Baslik deger" olarak
+   gorunur. Her pencere boyutunda tum sutunlar okunur.
+ - Performans > Ag: WFP / Npcap / QoS gibi suzgec katmanlari ayri kart sayilmiyor (ayni trafigi bir daha
+   sayiyordu). Hyper-V, VMware, VPN gibi sanal ya da internete cikmayan kartlar varsayilan olarak gizli;
+   "+N sanal / bosta kart" dugmesiyle acilir. Uygulamalar gorunumundeki kart secimi tek satirda,
+   kart coksa yatay kayar (fare tekerlegiyle de); tabloyu asagi itmez.
+ - Kenar cubugu basligi yenilendi: buyuk simge + "NABIZ" tam ad, altinda vurgu renginde "Advanced Task
+   Manager" ve soluk "& Monitoring Tool", altta ince ayirici cizgi.
+
+3.16 YENILIKLER
+ - Kenar cubugu basligi: halkali "N" simgesi adin bas harfi, hemen ardindan "ABIZ" (ad iki kez
+   yazilmiyor); altinda vurgu renginde "ADVANCED TASK MANAGER" ve soluk "& Monitoring Tool".
+ - Grafikler: yatay cizgilerin basinda deger etiketleri. Islemci / bellek / GPU grafiklerinde
+   %25 / %50 / %75 / %100; disk ve ag grafiklerinde o anki olcege gore hiz (MB/s, Mb/s...).
+   Cekirdek kutucuklari gibi kucuk grafiklerde yer olmadigi icin cizilmez.
+ - Performans > Disk: tablonun altindaki ikinci satir (sigmayan sutunlar) artik tablo genisligiyle
+   sinirli, alt satira kayar; saga uzayip kaybolmuyor, yatay kaydirma cubugu cikmiyor. Surucuye
+   tiklayinca tablonun ust tarafinin kesilmesi giderildi (satir yukseklikleri gercek olculerle
+   hesaplaniyor). Etiketi olmayan surucude "Ad" bos kalmiyor ("-").
+ - Performans > Ag: "Adaptorler / Uygulamalar" dugmeleri basligin yanindan kendi satirina alindi
+   (dar pencerede baslik kesilmiyor); kart secim seridinin kalin kaydirma cubugu gizlendi (fare
+   tekerlegiyle kayar). Ayni ikinci satir duzeltmesi ag tablolarinda da gecerli.
+ - Visual Studio'dan baslatinca "0 (0x0) koduyla cikti" yazip uygulamanin ayri acilmasi: "Her zaman
+   yonetici olarak baslat" acikken uygulama kendini yonetici olarak yeniden baslatip ilk kopyayi
+   kapatiyordu. Hata ayiklayici bagliyken artik yeniden baslatilmaz.
+ - "Her zaman yonetici olarak baslat": yalnizca ilk seferde Windows onay sorar. Onaylanan acilista
+   Gorev Zamanlayici'ya "en yuksek ayricalikla calistir" gorevi (NABIZ klasoru) kurulur; sonraki
+   acilislarda uygulama UAC sorusu olmadan yonetici olarak acilir. Secenek kapatilinca gorev silinir.
+   exe baska klasore tasinirsa bir kez daha onay sorar.
+
+3.17 YENILIKLER
+ - Yonetici olmadan ag: uygulama basina bayt (alinan / gonderilen) Windows'ta yalnizca yonetici izniyle
+   okunabildigi icin tablo eskiden tamamen "-" ile doluyordu. Artik izinsiz okunabilenler gosteriliyor:
+   kurulu baglanti sayisi, dinleyen / UDP soketleri, en cok konusulan uzak adres ve adaptor. Uyari
+   kutusu kart secildiginde de gorunur; "Yonetici olarak baslat" dugmesi Gorev Zamanlayici gorevi
+   kuruluysa Windows onayi sormadan acar.
+ - "Sutunlar" dugmeleri (Islemler, Gecmis, Baslangic, Hizmetler): menu acikken dugmeye yeniden basinca
+   menu kapanir; eskiden kapanip hemen yeniden aciliyordu.
+ - Grafikler: en alt cizgiye %0 (disk / agda "0 B/s") etiketi eklendi (grafik yeterince yuksekse).
+ - Arayuz olcegi (%90-%150) bulanikligi: olcek artik pencerenin DPI degerine de islenir; yerlesim ve
+   yazilar olceklenmis boyutta ekran pikseline oturur, yazilar %100'deki kadar net.
+ - Islemci ayrintilari > Tum mantiksal islemciler: kucuk pencerede kutucuklar artik ezilmiyor (en az
+   110 px genislik, sabit 88 px yukseklik); sigmayanlar kart icinde kaydirilir.
+ - Kucuk iyilestirme: grafik eksen yazi tipi her cizimde yeniden olusturulmuyor.
+
+3.18 YENILIKLER
+ - Grafik eksenleri yeniden tasarlandi: etiketler artik cizim alaninin icine, cizgilerin altina
+   yazilmiyor. Solda etiketler icin ayri bir serit var; her etiket kendi cizgisinin tam ortasinda
+   (%100 ust cizgi, %75, %50, %25, %0 alt cizgi), bes cizgi esit aralikli. Ust ve alt cizgide
+   etiketler tasmasin diye cizim alanina kucuk pay birakildi; egri ve dolgu bu alana sigdirildi,
+   fare ile gosterilen nokta da ayni alana gore hesaplaniyor. Cizgiler ekran pikseline oturuyor.
+ - Disk ve ag grafiklerinde otomatik olcek yuvarlak bir ust sinira cikariliyor; etiketler esit
+   adimli (ornek: 0,5 / 1 / 1,5 / 2 MB/s) ve okunakli.
+ - Cekirdek kutucuklari gibi kucuk grafiklerde etiket yok; grafik tum alani kullanir.
+
+3.19 YENILIKLER
+ - Islemler sekmesine geri donunce liste "alakasiz biraz asagidan" aciliyordu. Sayfa gizliyken satirlar
+   arka planda yeniden siralaniyor, kaydirma konumu piksel olarak kaldigi icin baska satirlara denk
+   geliyordu; secili satir varsa ekranda olmasa bile ona atlaniyordu. Artik ayrilirken bakilan yer
+   saklanir: en ustteysen en ustten, degilse en ustte gorunen satirdan devam eder; secili satira yalnizca
+   ayrilirken ekrandaysa donulur.
+ - Tum tablolarda sutun kenari surukleme yeniden yazildi: daraltma her zaman calisir (sutun en kucuk
+   genisligine kadar), bosalan alan hemen sagdaki sutuna gecer; genisletirken alan sagdaki sutunlardan
+   en yakindan baslayarak alinir. Hicbir sutun kaybolmaz, tablo tasmaz.
+ - Ag baglantilari tablosunun varsayilan sutun genislikleri kucultuldu (adres sutunlari daha dar,
+   "Durum" en az 110 px). Kullanicilar tablosunda ilk sutunun en kucuk genisligi 230'dan 160 px'e indi.
+ - Performans: grafik eksen etiketleri her cizimde yeniden olculmuyor, yalnizca olcek degisince.
+ - Derleme: System.Management ve ServiceController paketleri .NET 10 surumlerine (10.0.0) guncellendi.
+
+3.20 YENILIKLER
+ - Ingilizce mod: islem ayrintilarindaki dugmeler (Sonlandir, Islem agacini sonlandir, Duraklat / Devam,
+   Verimlilik modu, Pencereye gec, Dosya konumu, Ozellikler, Ag baglantilari, Moduller, Yolu kopyala,
+   Internette ara) artik secili dilde. Birden cok parcali yazilar (Performans > Islemci "ISLEMCI /
+   MANTIKSAL ISLEMCILER" basligi gibi) ve yazi yerine kutu olan ipuclari da cevriliyor. Baslangic
+   uygulamalarindaki "Kaynak" sutunu, uygulamanin kendi hata iletileri, Hizmet baslangic turu hatalari,
+   "Yeni gorev > Gozat" dosya turu ve Guvenli onyukleme "Acik" degeri cevrildi. Tum XAML ve kod
+   yazilari taranip sozlukte karsiligi olmayan kalmadigi dogrulandi.
+ - Secili islemi takip: liste artik bir anda atlamiyor. "Takip et" aciksa ve satir siralamayla ekrandan
+   cikarsa liste ~0,25 sn yumusakca kayar, secili satir tam biraktigin yere geri gelir (gozun ayni
+   yerde kalir). Satir ekrandaysa hic kaydirilmaz. Satir ekranda degilse (baska yere kaydirdiysan ya
+   da takip kapaliysa) tablo zorla kaydirilmaz; altta / ustte "v devenv - Secili islem asagida"
+   dugmesi belirir, tiklayinca liste yumusakca o isleme gider ve onu ortalar. Fare tekerlegiyle
+   kaydirmaya baslayinca yumusak kaydirma hemen durur. Animasyonlar kapaliysa aninda yapilir.
+ - Performans: cevirisi olmayan metinler (sayilar, islem adlari) her saniye yeniden aranip bos yere
+   bellek uretmiyor; "bulunamadi" sonucu hatirlaniyor.
+
+3.20.1 DUZELTME
+ - Dil degistirince "Koleksiyon degistirildi; sabit listesi islemi yurutulemeyebilir" hatasi: 3.20'de
+   eklenen parcali yazi cevirisi, yazinin parcalarini dolasirken onlari degistiriyordu. Artik once
+   kopyasi alinip o dolasiliyor; ceviri ve buyuk harf duzeni de agacin kopyasi uzerinden yurutuluyor.
+
+3.20.2 DUZELTME
+ - Hizmetler (Ingilizce kip): hizmetlerin gorunen adi ve aciklamasi Windows'tan Windows'un dilinde gelir,
+   sozlukle cevrilemez. Artik Ingilizce kipte her hizmetin kayit defterindeki kaynak basvurusu ayri bir
+   is parcaciginda Ingilizce dil ayariyla yeniden cozuluyor; Windows'un Ingilizce dil kaynagi varsa ad ve
+   aciklama Ingilizce gorunur. Yoksa Windows'un dilinde kalir ve sayfanin ustunde bunu aciklayan bir satir
+   cikar. Ucuncu taraf hizmetlerin tek dilli metinleri oldugu gibi kalir.
+ - Hizmet ayrintilari: "Calismak icin gerekenler" ve "Bu hizmete bagli olanlar" listeleri de secili dilin
+   gorunen adlarini kullaniyor. Dil degisince acik ayrinti kutusu, durum ve baslangic turu yeni dilde
+   yeniden dolduruluyor.
+ - Paket: zipin icindeki klasor artik surum numarasini tasiyor (ornek: NABIZ_3.20.2).
+
+3.20.3 DUZELTME
+ - Exe yonetici olarak acildigi halde ag sutunlari "-" kaliyordu. Ag izleme artik su sirayla baslatiliyor:
+   (1) NABIZ'e ozel adli bir oturumla Windows'un "Microsoft-Windows-Kernel-Network" kaynagi: yardimci DLL
+   gerektirmez (tek dosyalik exe'de sorun cikarmaz) ve baska programlarin (or. guvenlik yazilimlari) ag
+   izlemesiyle cakismaz; (2) olmazsa NABIZ'e ozel cekirdek oturumu; (3) o da olmazsa eski "NT Kernel
+   Logger" yolu. Oturum sonradan duserse 5 sn sonra kendiliginden yeniden kurulur.
+ - Yonetici olarak calisildigi halde ag izleme acilamazsa Ag sayfasindaki uyari kutusu artik Windows'un
+   verdigi hatayi gosteriyor (ayni bilgi Ayarlar > Hakkinda ve Sistem bilgisinde de var), boylece sebep
+   gorulebiliyor. Calisiyorsa hangi yolla calistigi da Ayarlar'da yazar.
+
+3.21 YENILIKLER
+ - Islemler > GPU sutunu: bir oyun acilinca deger, sekme degistirip geri gelene kadar donuk kaliyordu.
+   Sutun "GpuText" degerine bagliydi ama GPU degeri degisince bu bildirilmiyordu; artik her olcumde
+   guncelleniyor. Ayni hata baska sutunlarda arandi, baska bulunmadi.
+ - Secili islemi takip yeniden tasarlandi: varsayilan olarak KAPALI. Bir isleme tiklayinca liste artik
+   hic kendiliginden kaymaz; sen neredeysen orada kalir. Secili islem siralamayla ekrandan cikarsa
+   tablonun altinda / ustunde "v chrome - Secili islem asagida" dugmesi belirir; tiklayinca liste
+   yumusakca o isleme gider. Secili islemin canli degerleri alttaki durum cubugunda zaten gorunur.
+   Eski davranisi isteyen Ayarlar'dan "Secili islemi listede takip et" secenegini acabilir.
+   Ayrica kapali bir grubun icindeki secili islem grup satirina tasinirken de liste artik kaydirilmiyor.
+ - Islemler siralamasi hatirlaniyor: hangi sutuna ve hangi yone (or. CPU, en yuksek ustte) gore
+   siraladiysan uygulama kapatip acinca ayni siralamayla baslar. Agac gorunumu acilip kapaninca da
+   siralama korunur (eskiden ada gore siralamaya donuyordu).
+ - Baska sekmeye gecip Islemler'e donunce secim kaldiriliyor; ilk acilistaki gibi hicbir islem secili
+   olmuyor (ayrinti kutusu da kapali).
+ - Hizmetler sayfasi hizlandi: (1) liste acilistan 5 sn sonra arka planda hazirlaniyor, ilk tiklayista
+   beklemeden gorunur; (2) ilk yuklemede 300 civari hizmet tek tek eklenirken tablo her seferinde yeniden
+   siralaniyordu, artik tek seferde ekleniyor; (3) simgeler yalnizca yeni hizmetler icin okunuyor;
+   (4) sekmeler arasinda hizli gidip gelirken liste 5 sn icinde tekrar okunmuyor (Yenile / F5 her zaman okur).
+
+3.21.1 DUZELTME
+ - Hizmetler: "Cannot change or check the contents or Current position of CollectionView while Refresh is
+   being deferred" hatasi. 3.21'deki toplu ekleme yolu (gorunumu bekletme) tablo ekleme sirasinda listeye
+   eristigi icin hata veriyordu. Yerine: ilk yuklemede tablo listeden gecici olarak ayrilir, hizmetler
+   eklenir, sonra yeniden baglanir (ayni hiz kazanci, hata yok). Sonraki yenilemeler eskisi gibi yerinde.
+
+3.21.2 DUZELTMELER
+ - Agac gorunumu: "her uygulama ayri" kurali. Eskiden bir islemin baslattigi HER islem onun altina
+   giriyordu (Visual Studio'dan acilan Chrome, Steam'den acilan oyun, terminalden acilan program baska
+   bir uygulamanin grubunda gorunuyordu). Artik alt islem yalnizca ayni uygulamanin parcasiysa gruba
+   girer: ayni program (chrome altinda chrome) ya da bilinen yardimci (konsol penceresi, cokme
+   raporlayici, WebView2). Kendi penceresi olan farkli program her zaman ayri uygulamadir. Penceresi
+   olmayan farkli program yalnizca ayni kurulum klasorundense gruba girer (Visual Studio icindeki MSBuild
+   gibi). Steam / Epic / GOG / Xbox kitapligindaki her oyun kendi uygulamasidir. Pencere sonradan acilinca
+   (yuklenen oyun) uygulama kendiliginden ayri satira tasinir.
+ - Performans > Ag > Wi-Fi karti secilince uygulama listesi bostu. 3.20.3'teki yeni ag izleme kaynagi IPv4
+   adresini sayi olarak verir; bu sayi ters bayt sirasiyla okundugu icin (192.168.1.5 -> 5.1.168.192)
+   hicbir trafik bilgisayarin kendi adresiyle eslesmiyordu. Adres okuma duzeltildi (IPv6 ve kapsam
+   kimlikli adresler dahil). Ayrica kartta kurulu baglantisi olan ama henuz trafigi olculmemis
+   uygulamalar da listede (0 ile) gorunur; kart secilince liste bos kalmaz.
+ - Kapanan islemin ag sayaclari artik siliniyor: eskiden hic silinmiyordu; ayni PID'yi alan yeni islem
+   eski islemin toplamlarini devraliyordu ve uzun calismada tablo buyuyordu.
+ - Performans: GPU olcumunde her ornekte yuzlerce yeni dizi ayrilmiyor (yerinde guncelleniyor); ag
+   olaylarinda yerel adres eslestirmesi nesne olusturmadan sayi ile yapiliyor (saniyede binlerce olay).
+
+3.21.3
+ - Derleme: "warning WFO0003" (Yuksek DPI ayarlarini manifestten kaldirin) uyarisi susturuldu. Uyari
+   zararsizdi: WinForms yalnizca bildirim alani simgesi icin kullaniliyor; WPF her monitore ayri olcek
+   ayarini yalnizca manifestten okudugu icin ayar manifestte kalmali.
+
+3.21.4 DUZELTMELER
+ - Agac gorunumu: "Tumunu daralt" sonrasi Bellek / CPU gibi her saniye degisen bir sutuna gore siralayinca
+   tum gruplar aciliyor, siralama yeniden degistirilince liste bozuluyordu. Neden: bu siralamada agac her
+   saniye yeniden kurulur ve daraltilmis gruptaki (gizli) satirlarin sira anahtari da degisiyordu. WPF,
+   canli suzme ile canli siralama birlikteyken gizli bir satirin sira anahtari degisince onu suzgeci yok
+   sayip listeye geri ekliyor. Artik gizli satirin anahtarina dokunulmuyor; satir gorunur olunca once
+   gosterilip sonra yerine tasiniyor. Ek guvenlik: liste beklenen satir sayisini gostermiyorsa bir kez
+   bastan suzuluyor.
+ - Hizmetler: Baslat / Durdur / Yeniden baslat dugmeleri hizmetin durumuna gore etkin ya da soluk. Calisan
+   hizmette "Baslat", duran hizmette "Durdur" ve "Yeniden baslat" tiklanamaz; devre disi hizmet de
+   baslatilamaz. Ust cubuktaki dugmeler, ayrinti kutusundaki dugmeler ve sag tik menusu ayni kurala uyuyor;
+   hizmet seciliyken durumu degisince (baslarken / dururken) dugmeler kendiliginden guncelleniyor.
+ - Performans: Uygulama gecmisi icin her saniye iki tablo ve calisan her program adi icin yeni bir dizi
+   ayriliyordu (saniyede ~250 dizi cop toplayiciya gidiyordu); artik ayni tablolar ve diziler yeniden
+   kullaniliyor.
+
+3.22 YENILIKLER
+ - GPU kullanimi (MSI Afterburner ile fark): NABIZ'in hesabi hatali degildi; Windows Gorev Yoneticisi'nin
+   kullandigi "GPU Engine" sayaclarini, Gorev Yoneticisi ile ayni yontemle okuyordu. Ancak bu sayaclar bir isin
+   GPU kuyrugunda bulundugu sureyi olcer; ozellikle "Donanim hizlandirmali GPU zamanlamasi" acikken ve oyun yuku
+   birden cok motora (3D, Compute, Copy) dagildiginda kartin gercek yukunun yarisi kadar cikabilir. Afterburner,
+   GPU-Z ve nvidia-smi degeri dogrudan surucuden okur (kartin gercekten mesgul oldugu sure).
+   Artik NVIDIA kartlarda yuk, bellek ve sicaklik surucuden (NVML; surucuyle gelen nvml.dll, ek kurulum yok)
+   okunuyor: grafik ve GPU yuzdesi Afterburner ile ortusur. Islemler'deki GPU sutunu ayni karta gore olceklenir
+   (Windows %40 derken kart %80 mesgulse oyun da %80 gorunur). GPU ayrintisinda "Olcum kaynagi" ve
+   "GPU sicakligi" eklendi; Sistem > Canli durum'da da GPU sicakligi var. AMD / Intel kartlarda Windows sayaclari
+   kalir (Gorev Yoneticisi ile ayni).
+ - "Sicaklik" degeri yanilticiydi: ACPI termal bolgesi cogu bilgisayarda anakart / yonga seti sensorudur, islemci
+   cekirdek sicakligi degildir (cekirdek sicakligi ancak cekirdek surucusuyle okunur; Afterburner / HWiNFO bunu
+   kendi suruculeriyle yapar). Adi "Termal bolge sicakligi (ACPI)" olarak duzeltildi.
+ - Acilis hizlandi:
+   * Kendi giris noktasi (Program.cs): tek kopya ve "her zaman yonetici" kararlari WPF ve tum stiller
+     yuklenmeden veriliyor. Eskiden yonetici kopyasina gecen ilk surec tum arayuz kaynaklarini bosuna yukluyordu.
+   * Yonetici gorevi ayri bir program (schtasks.exe) acilmadan, dogrudan Gorev Zamanlayici'dan (COM) baslatiliyor.
+   * Cift tiklar tiklamaz bir acilis gorseli (koyu / acik temaya gore) gorunuyor; ana pencere acilinca soner.
+     Windows acilisinda simge durumunda baslarken gorsel gosterilmez.
+   * Pencerenin acilis gecisi 450 ms'den 220 ms'ye indi.
+
+3.22.1 DUZELTME
+ - Acilis gorseli acik bir programin arkasinda kaliyordu. Iki neden: gorsel "en ustte" degildi; ayrica yonetici
+   kopyasi Gorev Zamanlayici'dan baslatildigi icin Windows ona "one gelme" hakki vermiyordu. Artik gorsel en ustte
+   aciliyor, cift tiklanan ilk kopya kapanmadan once bu hakki yeni kopyaya devrediyor ve ana pencere ilk
+   cizildiginde one getiriliyor.
+
+3.23 YENILIKLER
+ - Performans > Fiziksel diskler: bilgisayarda birden cok fiziksel disk varsa her disk ayri kartta (Windows Gorev
+   Yoneticisi'ndeki gibi): "DISK 0 (C:)", model / tur / kapasite, etkin sure (%), okuma / yazma ve diskin kendi
+   okuma-yazma grafigi. Olcum Gorev Yoneticisi'nin kullandigi disk basina sayaclardan, saniyede bir. Karta
+   tiklayinca o diskin ayrintisi gecmisiyle acilir: etkin sure, hizlar, model, tur, kapasite, surucu harfleri ve
+   yalnizca o diskteki suruculer tablosu. Ustteki kart "DISK (TUMU)" olarak tum disklerin toplamini gosterir;
+   onun ayrintisinda da her diskin anlik durumu satir satir yazar. Tek diskli bilgisayarda gorunum degismez.
+   Kartlar genis pencerede 4'e kadar yan yana dizilir; disk takilip cikarilinca kendiliginden guncellenir.
+ - Akicilik (Ayarlar > Efektler, uc yeni secenek; "Animasyonlar: Kapali" iken hepsi kapali):
+   * Grafikler akici kaysin: yeni olcum geldiginde cizgi bir adim birden sicramak yerine saga dogru yumusakca
+     kayarak gelir.
+   * Fare tekerlegiyle yumusak kaydirma: listeler ve sayfalar her tikta birden atlamak yerine ~0,18 sn'de,
+     yavaslayarak kayar; art arda cevirmeler birikir. Satir satir kayan listelerde ve Ctrl / Shift ile
+     Windows'un davranisi korunur.
+   * Performans kartlarindaki sayilar (islemci, bellek, GPU, disk etkin suresi) yeni degere ~0,35 sn'de akar.
+   Hepsi ortak bir "kare saati" kullanir: yalnizca bir sey hareket ederken ve en fazla ~30 kare/sn calisir,
+   pencere simge durumundayken hic calismaz; kucuk grafikler (cekirdek kutucuklari) kaydirilmaz.
+ - Performans: yavas dongu disk etkin suresi icin ayri bir sayac sorgusu yapmiyor; saniyelik disk olcumu kullaniliyor.
+
+3.24 YENILIKLER VE DUZELTMELER
+ - Fiziksel diskler artik Performans sayfasinda yeni kutucuklar olarak gorunmuyor. "DISK (TUMU)" kartina
+   tiklayinca acilan ayrintida, grafigin hemen altinda "Tumu" ve her disk icin bir kutucuk var (baslik, etkin
+   sure, okuma / yazma, kucuk gecmis grafigi). Kutucuga tiklayinca sayfa yeniden acilmadan o diske gecilir; secili
+   kutucuk disk renginde cercevelenir. Kart altinda "2 disk" gibi kac disk oldugu yazar. Tek diskli bilgisayarda
+   kutucuklar hic gorunmez.
+ - Hata duzeltmesi: disk kutucuklarindaki yuzde her saniye tum rakamlardan gecerek artip azaliyordu. Bu bilerek
+   degildi: sayi gecis efekti, saniyede %0 ile %100 arasinda gidip gelebilen disk etkin suresine de uygulanmisti.
+   Disk degerleri artik dogrudan yaziliyor; diger kartlarda da 20 puandan buyuk sicramalar gecissiz yaziliyor.
+ - Kare sinirlari kaldirildi:
+   * Ortak animasyon saatindeki ~30 kare/sn siniri kaldirildi; ekranin yenileme hizinda calisir.
+   * WPF animasyonlari varsayilan olarak 60 kare/sn ile sinirliydi; artik ekranin yenileme hizinda oynatilir
+     (120 / 144 / 165 Hz ... ust sinir 240). Yalnizca bir sey hareket ederken kare uretilir. Ayarlar > Hakkinda'da
+     "Animasyon kare hizi" yazar.
+ - Grafik kaymasi yeniden yazildi (en buyuk performans kazanci): eskiden akici kayma icin her grafik saniyede ~30
+   kez bastan ciziliyordu. Artik cizgiler saniyede bir kez cizilip ayri bir katmanda ekran kartinda kaydiriliyor;
+   islemci yuku neredeyse sifir ve hareket ekranin hizinda. Kayarken grafigin sol kenarinda bosluk kalmiyor.
+ - Sayfa gecisleri: animasyon, yeni sayfanin yerlesimi ve ilk cizimi bittikten sonra basliyor (eskiden ilk karede
+   yerlesim uzun surunce gecisin ilk yarisi atlaniyor, takilma gibi gorunuyordu). Gecis boyunca sayfa ekran kartinda
+   tek resim olarak tasiniyor; daha yumusak yavaslayan egri.
+ - Tiklama animasyonlari: dugmeler, yan menu, secim dugmeleri ve arac listesi uzerine gelince yumusakca aydinlanip
+   soner (yazilar buyumez, net kalir). Performans kartlari ve disk kutucuklari basilinca hafifce iner, birakinca
+   kalkar. Onay kutularinda tik cizilerek belirir. "Animasyonlar: Kapali" iken hepsi aninda olur.
+ - Fare tekerlegiyle kaydirma: zamanlama kare saatine baglandi (titreme yok), hizli art arda cevirmelerde sure
+   kisaliyor; liste parmagi geriden izlemez.
+
+4.0 YENILIKLER, DUZELTMELER VE BUYUK OPTIMIZASYON
+ - Hata duzeltmesi: Performans kartlarindaki yuzdeler (islemci, bellek, GPU) hala her saniye ara rakamlardan gecerek
+   "sayiyordu". Nedeni 3.23'te eklenen sayi gecis efektiydi (3.24'te yalnizca buyuk sicramalarda kapatilmisti).
+   Efekt ve ayari tamamen kaldirildi; tum sayilar dogrudan yaziliyor. Tum grafikler ve degerler bu acidan gozden
+   gecirildi; baska sayi animasyonu kalmadi.
+ - Disk ayrintisi: "Tumu" kutucugu ayni kaldi (surucu listesi). Tek bir diskin kutucuguna tiklayinca alttaki tablo
+   artik o diski EN COK KULLANAN ISLEMLERI gosteriyor: islem, PID, okuma / yazma hizi, izleme basladigindan beri
+   toplam okunan / yazilan. Bilgi listesinde "En cok kullanan" satiri da var. Olcum Windows'un disk olaylarindan
+   (Microsoft-Windows-Kernel-Disk) disk basina yapilir; yalnizca bu tablo acikken calisir, 60 sn kullanilmazsa
+   kendiliginden kapanir. Windows bu bilgiyi yalnizca yonetici izniyle verir: izin yoksa islemlerin tum disklerdeki
+   toplam G/C'si gosterilir ve "Yonetici olarak baslat" dugmesi cikar.
+ - Optimizasyonlar:
+   * Islemler listesi sayfa gorunmezken (Performans vb. acikken) her saniye yeniden siralanmiyor; agac gorunumunde
+     agac her saniye bastan kurulmuyor. Degerler yine guncel tutuluyor, sayfaya donunce liste cizilmeden once bir
+     kez siralaniyor. Diger sayfalardayken arayuz is parcacigindaki en buyuk is buydu.
+   * Olcum dongusu: her saniye tum islemler icin is parcacigi havuzu uyandirilmiyor; yalnizca ilk kez gorulen
+     islemler (yol, simge, surum okunur) paralel isleniyor, digerleri tek is parcaciginda.
+   * Islem adlari her saniye yeniden okunmuyor (islem basina bir kez); ag sayaclari her saniye kopyalanmiyor.
+   * GPU sayaclari: yuzlerce / binlerce "islem x motor" orneginin cogu %0'dir; bunlarin adlari artik hic okunmuyor.
+   * Tablolardaki renk donusturuculeri tema renklerini onbellekten aliyor (saniyede yuzlerce kaynak aramasi yok).
+   * Liste bildirimleri icin her degisimde yeni nesne olusturulmuyor (cop toplayicinin isi azaldi).
+   * Termal bolge sicakligi (pahali WMI sorgusu) 10 sn'de bir soruluyor; bilgisayar bu bilgiyi vermiyorsa bir daha
+     sorulmuyor.
+   * Yayin derlemesinde "sicak yeniden yukleme" destegi kapali (acilista gereksiz hazirlik yok).
+
+4.0 EK DUZELTMELER (surum 4.0 olarak kaldi)
+ - Disk ayrintisindaki islem listesi gec geliyor ve grafikle ortusmuyordu (ozellikle sistem diski olmayan disklerde).
+   Nedenler ve duzeltmeler:
+   * Windows disk olaylarini bir tampon dolunca teslim ediyor. Az kullanilan diskte tampon gec doldugu icin olaylar
+     gecikip toplu geliyordu. Tampon artik 200 ms'de bir ve her olcumden hemen once bosaltiliyor; liste ile grafik
+     ayni zaman araligini gosteriyor.
+   * Hizlar yumusatiliyordu (birkac saniyelik gecikme). Artik grafik gibi son olcum araliginin gercek hizi yaziliyor.
+   * Dosyaya yazilan veri once Windows onbellegine gider, diske birkac saniye sonra "System" islemi yazar; bu yuzden
+     yazmalar gec ve "System" adina gorunuyordu. Artik hangi islemin hangi dosyaya yazdigi da izleniyor ve System'in
+     yaptigi disk yazmasi o dosyaya en son yazan isleme baglaniyor (Kaynak Izleyicisi'ndeki gibi).
+   * Disk izleme artik bir diske tiklayinca degil, disk ayrintisi ("Tumu") acilinca basliyor; diske gecince liste
+     hazir oluyor.
+   * Hata: izleme basladiktan sonra 10 sn hic disk olayi gelmezse (diskler o an bos duruyorsa) "Windows disk
+     olaylarini vermedi" yaziyordu. Artik bu not yalnizca disklerde gercekten trafik varken olay gelmiyorsa cikiyor.
+ - Optimizasyonlar:
+   * Ayrinti tablolarindaki "en cok kullanan" listeleri tum islemleri her saniye siralamiyor; yalnizca ilk N secilir.
+   * Olcum toplamlari (G/C, ag, is parcacigi, handle) tek geciste hesaplaniyor.
+   * Kapanan islemlerin ag sayaclari tek geciste siliniyor (eskiden her islem icin tablo bastan sona dolasiliyordu).
+   * Grafiklerin otomatik olceginde gereksiz LINQ kullanimi kaldirildi.
+   * GPU ayrintisinda yalnizca gercekten GPU kullanan islemler listeleniyor (bos satirlar elendi).
+
+4.0 EK: DONANIM SICAKLIKLARI (surum 4.0 olarak kaldi)
+ - Performans sayfasinda islemci, ekran karti ve disk kutularinin baslik satirinin sagda kucuk bir sicaklik rozeti
+   var ("54 C"). Renk esige gore degisir: normal yesil, ilik turuncu, sicak kirmizi (ekran karti 75/85, disk 55/68,
+   islemci 70/85 C). Uzerine gelince kaynak ve ayrinti yazar (her ekran karti ve fan hizi, her disk ayri).
+   Windows o donanim icin sicaklik vermiyorsa rozet hic gorunmez. Ayarlardan kapatilabilir.
+ - Kaynaklar (surucu kurmadan, yonetici izni gerekmeden):
+   * Ekran karti: NVIDIA'da surucu (NVML); AMD / Intel / digerlerinde Gorev Yoneticisi'nin kullandigi Windows ekran
+     surucusu bilgisi (WDDM 2.4+). Fan hizi da okunur.
+   * Disk: Windows depolama sorgusu (NVMe ve cogu SATA SSD / HDD). Disk ayrintisindaki kutucuklarda ve bilgi
+     listesinde her diskin sicakligi yazar.
+   * Islemci: Windows'un termal bolge sayaci (anakartin bildirdigi bolge sicakligi). Gercek cekirdek sicakligini
+     Windows surucusuz vermez; bu bilgi ipucunda yazar.
+   * Bellek (RAM) ve ag karti icin Windows bir sicaklik kaynagi sunmaz; bu kutularda rozet yok.
+ - Optimizasyon: islemci sicakligi artik pahali WMI sorgusu yerine Windows performans sayacindan okunuyor (WMI yalnizca
+   sayac yoksa yedek). Sicaklik rozetleri yalnizca Performans sayfasi acikken guncelleniyor. Sicakliklar seyrek okunur
+   (ekran karti 2 sn, islemci 5 sn, disk 15 sn); sicaklik vermeyen diskler bir daha sorulmaz.
+ - Derleme hatasi duzeltildi (CS1023 / CS0103, MainWindow.xaml.cs): disk ayrintisinda her diskin satirini yazan
+   dongunun govdesi suslu parantez icine alinmamisti. Tum kod ayni turden hatalar icin tarandi; baska yer yok.

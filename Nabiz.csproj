@@ -1,0 +1,106 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- .NET 10 (LTS): .NET 8'in desteği Kasım 2026'da bitti; yeni çalışma zamanı daha hızlı JIT, GC ve WPF düzeltmeleri getirir -->
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- Yalnızca bildirim alanı simgesi için (NotifyIcon) -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>Nabiz</RootNamespace>
+    <AssemblyName>Nabiz</AssemblyName>
+    <!-- Manifest dosyasi derleme sirasinda otomatik uretilir: klasorde app.manifest olmasa da her bilgisayarda derlenir -->
+    <ApplicationManifest>$(MSBuildProjectDirectory)\obj\Nabiz.generated.manifest</ApplicationManifest>
+    <Version>4.0.0</Version>
+    <!-- Kendi giriş noktası (Program.cs): tek kopya ve yönetici kararları WPF yüklenmeden verilir, açılış görseli gösterilir -->
+    <StartupObject>Nabiz.Program</StartupObject>
+    <!-- WFO0003: WinForms (yalnızca bildirim alanı simgesi için) DPI ayarının manifest yerine koddan yapılmasını önerir.
+         Uygulama WPF'dir; WPF ekran ölçeğini (her monitöre ayrı, PerMonitorV2) yalnızca manifestten okur, bu yüzden
+         ayar manifestte kalmalı. Uyarı zararsızdır, derleme çıktısında görünmesin diye susturulur. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <Product>NABIZ - Advanced Task Manager &amp; Monitoring Tool</Product>
+    <!-- Dosya açıklaması: Windows Görev Yöneticisi ve dosya özelliklerinde görünen ad -->
+    <AssemblyTitle>NABIZ - Advanced Task Manager &amp; Monitoring Tool</AssemblyTitle>
+    <Company>NABIZ</Company>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Bellek: arka plan çöp toplayıcısı ek alan ayırmaz; bellek sıkıştırması tercih edilir -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>true</TieredPGO>
+    <!-- Uygulama simgesi: görev çubuğu, pencere başlığı, Dosya Gezgini -->
+    <ApplicationIcon>Nabiz.ico</ApplicationIcon>
+    <!-- Derleme ayarları: hızlı açılış ve küçük dosya -->
+    <TieredCompilation>true</TieredCompilation>
+    <TieredCompilationQuickJitForLoops>true</TieredCompilationQuickJitForLoops>
+    <Deterministic>true</Deterministic>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- Derleme hızı ve sade sürüm numarası: başvuru derlemesi üretilmez, sürüme kaynak kodu karması eklenmez -->
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <!-- Uygulama içi EventSource kaydı kapalı: açılışta çalışma zamanının olay kaynakları kurulmaz (ETW ağ izleme etkilenmez) -->
+    <EventSourceSupport>false</EventSourceSupport>
+    <NeutralLanguage>tr-TR</NeutralLanguage>
+  </PropertyGroup>
+
+  <!-- Yayın derlemesi: tam iyileştirme, hata ayıklama dosyası (pdb) üretilmez -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <Optimize>true</Optimize>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <!-- 4.0: Visual Studio'nun "sıcak yeniden yükleme" (hot reload) desteği yayın derlemesinde gereksiz; kapatılınca
+         çalışma zamanı açılışta bunun için hazırlık yapmaz -->
+    <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Nabiz.ico" />
+    <!-- Açılış görseli (koyu / açık tema) -->
+    <Resource Include="splash.png" />
+    <Resource Include="splash-light.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="6" />
+    <RuntimeHostConfigurationOption Include="System.GC.RetainVM" Value="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.0" />
+    <PackageReference Include="System.Management" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.*" />
+  </ItemGroup>
+
+  <Target Name="NabizWriteManifest" BeforeTargets="PrepareForBuild;ResolveApplicationManifest;CoreCompile">
+    <ItemGroup>
+      <NabizManifestLine Include="&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;" />
+      <NabizManifestLine Include="&lt;assembly manifestVersion=&quot;1.0&quot; xmlns=&quot;urn:schemas-microsoft-com:asm.v1&quot;&gt;" />
+      <NabizManifestLine Include="  &lt;trustInfo xmlns=&quot;urn:schemas-microsoft-com:asm.v2&quot;&gt;" />
+      <NabizManifestLine Include="    &lt;security&gt;" />
+      <NabizManifestLine Include="      &lt;requestedPrivileges xmlns=&quot;urn:schemas-microsoft-com:asm.v3&quot;&gt;" />
+      <NabizManifestLine Include="        &lt;!-- asInvoker: normal açılır. Uygulamanın içindeki &quot;Yönetici olarak yeniden başlat&quot;" />
+      <NabizManifestLine Include="             düğmesi gerektiğinde yönetici izniyle yeniden açar." />
+      <NabizManifestLine Include="             Her zaman yönetici açılsın istersen asInvoker yerine requireAdministrator yaz. --&gt;" />
+      <NabizManifestLine Include="        &lt;requestedExecutionLevel level=&quot;asInvoker&quot; uiAccess=&quot;false&quot; /&gt;" />
+      <NabizManifestLine Include="      &lt;/requestedPrivileges&gt;" />
+      <NabizManifestLine Include="    &lt;/security&gt;" />
+      <NabizManifestLine Include="  &lt;/trustInfo&gt;" />
+      <NabizManifestLine Include="  &lt;compatibility xmlns=&quot;urn:schemas-microsoft-com:compatibility.v1&quot;&gt;" />
+      <NabizManifestLine Include="    &lt;application&gt;" />
+      <NabizManifestLine Include="      &lt;supportedOS Id=&quot;{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}&quot; /&gt;" />
+      <NabizManifestLine Include="    &lt;/application&gt;" />
+      <NabizManifestLine Include="  &lt;/compatibility&gt;" />
+      <NabizManifestLine Include="  &lt;application xmlns=&quot;urn:schemas-microsoft-com:asm.v3&quot;&gt;" />
+      <NabizManifestLine Include="    &lt;windowsSettings&gt;" />
+      <NabizManifestLine Include="      &lt;dpiAware xmlns=&quot;http://schemas.microsoft.com/SMI/2005/WindowsSettings&quot;&gt;true/pm&lt;/dpiAware&gt;" />
+      <NabizManifestLine Include="      &lt;dpiAwareness xmlns=&quot;http://schemas.microsoft.com/SMI/2016/WindowsSettings&quot;&gt;PerMonitorV2&lt;/dpiAwareness&gt;" />
+      <NabizManifestLine Include="    &lt;/windowsSettings&gt;" />
+      <NabizManifestLine Include="  &lt;/application&gt;" />
+      <NabizManifestLine Include="&lt;/assembly&gt;" />
+    </ItemGroup>
+    <MakeDir Directories="$(MSBuildProjectDirectory)\obj" />
+    <WriteLinesToFile File="$(ApplicationManifest)" Lines="@(NabizManifestLine)" Overwrite="true" Encoding="UTF-8" />
+  </Target>
+
+</Project>

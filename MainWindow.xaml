@@ -1,0 +1,2024 @@
+<Window x:Class="Nabiz.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Nabiz"
+        Title="NABIZ - Advanced Task Manager &amp; Monitoring Tool" Width="1320" Height="820" Icon="Nabiz.ico"
+        UseLayoutRounding="True" SnapsToDevicePixels="True"
+        MinWidth="860" MinHeight="580" SizeChanged="Window_SizeChanged"
+        Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}"
+        FontFamily="Segoe UI Variable Text, Segoe UI"
+        WindowStartupLocation="CenterScreen"
+        SourceInitialized="Window_SourceInitialized"
+        Closing="Window_Closing"
+        PreviewKeyDown="Window_PreviewKeyDown">
+
+    <Window.Resources>
+        <!-- Performans kartları için ortak sağ tık menüsü -->
+        <ContextMenu x:Key="CardMenu" x:Shared="False" Opened="CardMenu_Opened">
+            <MenuItem Header="Ayrıntıları aç" Click="Detail_Click"/>
+            <MenuItem Header="Tüm çekirdekleri göster" Tag="cores" IsCheckable="True" Click="Cores_Toggle"/>
+            <Separator/>
+            <MenuItem Header="Grafik süresi">
+                <MenuItem Header="1 dakika" Tag="60" Click="Span_Click"/>
+                <MenuItem Header="2 dakika" Tag="120" Click="Span_Click"/>
+                <MenuItem Header="5 dakika" Tag="300" Click="Span_Click"/>
+            </MenuItem>
+            <MenuItem Header="Grafiği sıfırla" Click="ChartReset_Click"/>
+            <MenuItem Header="Değeri kopyala" Click="CopyValue_Click"/>
+            <Separator/>
+            <MenuItem Header="Mini pencerede göster" Click="Mini_Click"/>
+            <MenuItem Header="Kaynak İzleyicisi'ni aç (resmon)" Click="Resmon_Click"/>
+        </ContextMenu>
+    </Window.Resources>
+
+    <Grid x:Name="RootGrid">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="SideCol" Width="240"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- ================= YAN MENÜ ================= -->
+        <Border x:Name="SideBorder" Background="{DynamicResource SideBg}" Padding="14,18">
+            <DockPanel>
+                <StackPanel x:Name="SideBottom" DockPanel.Dock="Bottom" Margin="6,10,0,0">
+                    <TextBlock x:Name="AdminBadge" Foreground="{DynamicResource TextDim}" FontSize="11" Margin="0,0,0,10"
+                               TextWrapping="Wrap"/>
+                    <CheckBox x:Name="PauseChk" Content="Güncellemeyi duraklat" Margin="0,0,0,10"
+                              Checked="Pause_Changed" Unchecked="Pause_Changed"/>
+                    <CheckBox x:Name="TopChk" Content="Hep üstte tut" Margin="0,0,0,12"
+                              Checked="Top_Changed" Unchecked="Top_Changed"/>
+                    <Button x:Name="NewTaskBtn" Content="＋  Yeni görev çalıştır" Click="RunNew_Click" Margin="0,0,0,8" HorizontalAlignment="Stretch"/>
+                    <Button x:Name="ThemeBtn" Click="ThemeToggle_Click" Margin="0" HorizontalAlignment="Stretch"/>
+                </StackPanel>
+
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <!-- Logo: halka içindeki "N" simgesi + tam ad; altında iki satırlık alt başlık, en altta ince ayırıcı.
+                             Dar kenar çubuğunda yalnızca simge kalır. -->
+                        <Border x:Name="LogoBlock" Margin="4,0,4,16" Padding="0,2,0,14" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1">
+                        <StackPanel>
+                        <StackPanel x:Name="LogoRow" Orientation="Horizontal" Margin="4,0,0,0" ToolTip="NABIZ - Advanced Task Manager &amp; Monitoring Tool">
+                            <Viewbox x:Name="LogoMark" Width="33" Height="33" VerticalAlignment="Center" Margin="0,0,1,0">
+                                <Grid Width="32" Height="32">
+                                    <Ellipse>
+                                        <Ellipse.Fill>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                <GradientStop Color="#1E1B4B" Offset="0"/>
+                                                <GradientStop Color="#312E81" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Ellipse.Fill>
+                                    </Ellipse>
+                                    <Ellipse Margin="2.5" Stroke="#29FFFFFF" StrokeThickness="2.6"/>
+                                    <Path Data="M 16,3.8 A 12.2,12.2 0 1 1 3.85,17.06" Stroke="#38BDF8" StrokeThickness="2.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                    <Path Data="M 11,21.5 L 11,10.5 L 21,21.5 L 21,10.5" Stroke="White" StrokeThickness="2.7"
+                                          StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                </Grid>
+                            </Viewbox>
+                            <!-- Halkalı "N" adın baş harfidir: hemen ardından "ABIZ" aynı boyda devam eder -->
+                            <StackPanel x:Name="SideTitle" Margin="2,0,0,0" VerticalAlignment="Center">
+                                <TextBlock x:Name="SideLogo" Text="ABIZ" FontSize="27" FontWeight="Bold" Foreground="{DynamicResource TextStrong}" Margin="0,-2,0,0"/>
+                            </StackPanel>
+                        </StackPanel>
+                        <!-- Alt başlık: simgenin hizasından başlar -->
+                        <TextBlock x:Name="SideSub" FontSize="10.5" LineHeight="14" Margin="5,6,0,0">
+                            <Run Text="ADVANCED TASK MANAGER" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/><LineBreak/><Run Text="&amp; Monitoring Tool" Foreground="{DynamicResource TextDim}"/>
+                        </TextBlock>
+                        </StackPanel>
+                        </Border>
+
+                        <RadioButton x:Name="NavProc" GroupName="Nav" Tag="proc" Style="{StaticResource NavBtn}" Checked="Nav_Checked" Click="Nav_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="10" Height="10" Fill="{DynamicResource cCpu}" Margin="0,0,14,0"/>
+                                <TextBlock Text="İşlemler"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton GroupName="Nav" Tag="perf" Style="{StaticResource NavBtn}" Checked="Nav_Checked" Click="Nav_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="10" Height="10" Fill="{DynamicResource cRam}" Margin="0,0,14,0"/>
+                                <TextBlock Text="Performans"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton GroupName="Nav" Tag="hist" Style="{StaticResource NavBtn}" Checked="Nav_Checked" Click="Nav_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="10" Height="10" Fill="{DynamicResource cHist}" Margin="0,0,14,0"/>
+                                <TextBlock Text="Uygulama geçmişi"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton GroupName="Nav" Tag="startup" Style="{StaticResource NavBtn}" Checked="Nav_Checked" Click="Nav_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="10" Height="10" Fill="{DynamicResource cDisk}" Margin="0,0,14,0"/>
+                                <TextBlock Text="Başlangıç uygulamaları"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton GroupName="Nav" Tag="users" Style="{StaticResource NavBtn}" Checked="Nav_Checked" Click="Nav_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="10" Height="10" Fill="{DynamicResource cUser}" Margin="0,0,14,0"/>
+                                <TextBlock Text="Kullanıcılar"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton GroupName="Nav" Tag="net" Style="{StaticResource NavBtn}" Checked="Nav_Checked" Click="Nav_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="10" Height="10" Fill="{DynamicResource cNet}" Margin="0,0,14,0"/>
+                                <TextBlock Text="Ağ bağlantıları"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton GroupName="Nav" Tag="svc" Style="{StaticResource NavBtn}" Checked="Nav_Checked" Click="Nav_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="10" Height="10" Fill="{DynamicResource cSvc}" Margin="0,0,14,0"/>
+                                <TextBlock Text="Hizmetler"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton GroupName="Nav" Tag="set" Style="{StaticResource NavBtn}" Checked="Nav_Checked" Click="Nav_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="10" Height="10" Fill="{DynamicResource cSet}" Margin="0,0,14,0"/>
+                                <TextBlock Text="Ayarlar"/>
+                            </StackPanel>
+                        </RadioButton>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <!-- ================= İÇERİK ================= -->
+        <Grid x:Name="ContentGrid" Grid.Column="1" Margin="26,20,26,12" SizeChanged="Content_SizeChanged">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Sayfalar en az 700 px genişlikte kalır; pencere bundan darsa yatay kaydırma çıkar (yazılar asla iç içe geçmez) -->
+            <ScrollViewer x:Name="PageScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Focusable="False">
+            <Grid x:Name="PageHost" MinWidth="700" Width="{Binding ViewportWidth, ElementName=PageScroll}" SizeChanged="Content_SizeChanged">
+
+                <!-- ========== İŞLEMLER ========== -->
+                <Grid x:Name="PageProcesses" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Margin="0,0,0,12">
+                        <DockPanel Margin="0,0,0,10">
+                            <Border Width="5" Height="28" CornerRadius="3" Background="{DynamicResource cCpu}" Margin="0,0,12,0" DockPanel.Dock="Left"/>
+                            <TextBlock Text="İşlemler" Style="{StaticResource PageTitle}" DockPanel.Dock="Left" Margin="0,0,16,0"/>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="CSV'ye aktar" Click="ExportCsv_Click" Margin="0,0,8,0"/>
+                                <Button Content="Sütunlar ▾" Click="Columns_Click" Margin="0,0,8,0"/>
+                                <Button Content="＋  Yeni görev" Style="{StaticResource AccentBtn}" Click="RunNew_Click" Margin="0,0,8,0"
+                                        ToolTip="Yeni bir program veya komut çalıştır  (Ctrl+N)"/>
+                                <Button Content="Sonlandır" Style="{StaticResource DangerBtn}" Click="EndTask_Click" Margin="0"/>
+                            </StackPanel>
+                            <Grid/>
+                        </DockPanel>
+                        <DockPanel>
+                            <Button x:Name="TreeCloseBtn" DockPanel.Dock="Right" Content="▸  Tümünü daralt" Tag="close" Click="TreeAll_Click" Padding="10,4" Margin="6,0,0,0" ToolTip="Tüm grupları daralt"
+                                    Visibility="{Binding IsChecked, ElementName=TreeChk, Converter={StaticResource B2V}}"/>
+                            <Button x:Name="TreeOpenBtn" DockPanel.Dock="Right" Content="▾  Tümünü genişlet" Tag="open" Click="TreeAll_Click" Padding="10,4" Margin="6,0,0,0" ToolTip="Tüm grupları genişlet"
+                                    Visibility="{Binding IsChecked, ElementName=TreeChk, Converter={StaticResource B2V}}"/>
+                            <CheckBox x:Name="TreeChk" DockPanel.Dock="Right" Content="Ağaç görünümü" Margin="12,0,0,0" VerticalAlignment="Center"
+                                      Checked="Tree_Changed" Unchecked="Tree_Changed"
+                                      ToolTip="İşlemleri ana işlem – alt işlem şeklinde gruplar"/>
+                            <Grid MinWidth="140">
+                                <TextBox x:Name="SearchBox" TextChanged="Search_Changed"/>
+                                <TextBlock x:Name="SearchHint" Text="İşlem adı, PID, kullanıcı veya yol ile ara…  (Ctrl+F)"
+                                           Foreground="{DynamicResource TextFaint}" TextTrimming="CharacterEllipsis"
+                                           IsHitTestVisible="False" VerticalAlignment="Center" Margin="14,0,14,0"/>
+                            </Grid>
+                        </DockPanel>
+                    </StackPanel>
+
+                    <!-- Özet kutucukları -->
+                    <UniformGrid x:Name="ChipsGrid" Grid.Row="1" Columns="6" Margin="0,0,0,2">
+                        <Border Style="{StaticResource Chip}" BorderBrush="{DynamicResource cCpu}">
+                            <StackPanel>
+                                <TextBlock Text="İŞLEMCİ" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource cCpu}"/>
+                                <!-- Sığmazsa yazı kesilmez, orantılı küçülür -->
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,2,0,0">
+                                    <TextBlock x:Name="ChipCpu" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextStrong}"/>
+                                </Viewbox>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Chip}" BorderBrush="{DynamicResource cRam}">
+                            <StackPanel>
+                                <TextBlock Text="BELLEK" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource cRam}"/>
+                                <!-- Sığmazsa yazı kesilmez, orantılı küçülür -->
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,2,0,0">
+                                    <TextBlock x:Name="ChipRam" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextStrong}"/>
+                                </Viewbox>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Chip}" BorderBrush="{DynamicResource cGpu}">
+                            <StackPanel>
+                                <TextBlock Text="GPU" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource cGpu}"/>
+                                <!-- Sığmazsa yazı kesilmez, orantılı küçülür -->
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,2,0,0">
+                                    <TextBlock x:Name="ChipGpu" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextStrong}"/>
+                                </Viewbox>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Chip}" BorderBrush="{DynamicResource cDisk}">
+                            <StackPanel>
+                                <TextBlock Text="DİSK" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource cDisk}"/>
+                                <!-- Okuma ve yazma iki satır (ağ kutusu gibi); sığmazsa orantılı küçülür -->
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,3,0,0">
+                                    <TextBlock x:Name="ChipDisk" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextStrong}"/>
+                                </Viewbox>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Chip}" BorderBrush="{DynamicResource cNet}">
+                            <StackPanel>
+                                <TextBlock Text="AĞ" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource cNet}"/>
+                                <!-- Sığmazsa yazı kesilmez, orantılı küçülür -->
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,3,0,0">
+                                    <TextBlock x:Name="ChipNet" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextStrong}"/>
+                                </Viewbox>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Chip}" BorderBrush="{DynamicResource cSvc}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="İŞLEMLER" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource cSvc}"/>
+                                <!-- Sığmazsa yazı kesilmez, orantılı küçülür -->
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,2,0,0">
+                                    <TextBlock x:Name="ChipProc" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextStrong}"/>
+                                </Viewbox>
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+
+                    <!-- Tür süzgeci (Windows'taki Uygulamalar / Arka plan / Windows işlemleri grupları) -->
+                    <DockPanel Grid.Row="2" Margin="0,0,0,10">
+                        <TextBlock x:Name="ProcCount" DockPanel.Dock="Right" Foreground="{DynamicResource TextDim}" VerticalAlignment="Center"/>
+                        <!-- Ayrıntı açıkken sıralama bekletilir; tıklayınca ayrıntı kapanır ve sıralama sürer -->
+                        <Button x:Name="FrozenTag" DockPanel.Dock="Right" Background="{DynamicResource AccentSoft}" Padding="10,4" Margin="0,0,12,0"
+                                Visibility="Collapsed" Click="FrozenTag_Click" VerticalAlignment="Center"
+                                ToolTip="Ayrıntılar açıkken liste yeniden sıralanmaz, böylece açık kutu yer değiştirmez. Tıklayınca ayrıntı kapanır ve sıralama sürer.">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="M0,0 L3,0 L3,10 L0,10 Z M6,0 L9,0 L9,10 L6,10 Z" Fill="{DynamicResource Accent}" Width="9" Height="10" Stretch="Fill" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                <TextBlock Text="Sıralama bekletiliyor" Foreground="{DynamicResource TextDim}" FontSize="12" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="TypeAll" GroupName="PType" Tag="all" Content="Tümü" Style="{StaticResource SegBtn}" IsChecked="True" Checked="TypeFilter_Checked"/>
+                            <RadioButton GroupName="PType" Tag="app" Content="Uygulamalar" Style="{StaticResource SegBtn}" Checked="TypeFilter_Checked"/>
+                            <RadioButton GroupName="PType" Tag="bg" Content="Arka plan" Style="{StaticResource SegBtn}" Checked="TypeFilter_Checked"/>
+                            <RadioButton GroupName="PType" Tag="win" Content="Windows işlemleri" Style="{StaticResource SegBtn}" Checked="TypeFilter_Checked"/>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <DataGrid x:Name="ProcGrid" Grid.Row="3" AutoGenerateColumns="False" SizeChanged="ProcGrid_SizeChanged"
+                              RowDetailsVisibilityMode="Collapsed" AreRowDetailsFrozen="True" AlternationCount="2"
+                              SelectionChanged="ProcGrid_SelectionChanged"
+                              LoadingRow="ProcGrid_LoadingRow"
+                              ColumnReordered="ProcGrid_ColumnReordered"
+                              PreviewMouseLeftButtonDown="ProcGrid_MouseDown"
+                              PreviewMouseLeftButtonUp="ProcGrid_MouseUp"
+                              PreviewMouseRightButtonDown="Grid_RightClick"
+                              ContextMenuOpening="Grid_CtxOpening"
+                              Sorting="ProcGrid_Sorting"
+                              PreviewKeyDown="ProcGrid_KeyDown">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                <Style.Triggers>
+                                    <Trigger Property="ItemsControl.AlternationIndex" Value="1">
+                                        <Setter Property="Background" Value="{DynamicResource Zebra}"/>
+                                    </Trigger>
+                                    <DataTrigger Binding="{Binding IsChild}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource ChildBg}"/>
+                                    </DataTrigger>
+                                    <MultiTrigger>
+                                        <MultiTrigger.Conditions>
+                                            <Condition Property="IsMouseOver" Value="True"/>
+                                            <Condition Property="local:Fx.RowHover" Value="True"/>
+                                        </MultiTrigger.Conditions>
+                                        <Setter Property="Background" Value="{DynamicResource RowHover}"/>
+                                    </MultiTrigger>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.RowStyle>
+
+                        <DataGrid.RowDetailsTemplate>
+                            <DataTemplate>
+                                <!-- Genişlik görünen tablo alanına eşitlenir (kod: DetailsWidth); butonlar sağa taşmaz, alt satıra geçer -->
+                                <!-- Açılış animasyonu koddan, yalnızca seçim değiştiğinde oynar (Details_Loaded).
+                                     Eskiden satır her yeniden oluşturulduğunda (canlı sıralama, kaydırma) yeniden oynayıp göz kırpıyordu. -->
+                                <Border x:Name="dt" Background="{DynamicResource DetailBg}" BorderBrush="{DynamicResource CardBorder}"
+                                        Width="{DynamicResource DetailsWidth}" HorizontalAlignment="Left" Loaded="Details_Loaded" IsVisibleChanged="Details_VisibleChanged"
+                                        BorderThickness="0,0,0,1" Padding="34,12,16,12" ClipToBounds="True">
+                                    <Border.LayoutTransform>
+                                        <ScaleTransform ScaleY="1"/>
+                                    </Border.LayoutTransform>
+                                    <StackPanel>
+                                        <!-- Bilgiler: sığmazsa alt satıra kayar, sağa taşmaz -->
+                                        <WrapPanel>
+                                            <StackPanel Width="300" Margin="0,0,24,10">
+                                                <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextStrong}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
+                                                <TextBlock Margin="0,2,0,0" Foreground="{DynamicResource vType}" TextTrimming="CharacterEllipsis">
+                                                    <Run Text="{Binding Company, Mode=OneWay}"/><Run Text="   "/><Run Text="{Binding Version, Mode=OneWay}"/>
+                                                </TextBlock>
+                                                <TextBlock Text="{local:Tr Yol}" Style="{StaticResource DetLabel}" Margin="0,8,0,0"/>
+                                                <TextBlock Text="{Binding PathText}" Style="{StaticResource DetValue}" FontWeight="Normal" Foreground="{DynamicResource Text2}" TextTrimming="CharacterEllipsis" ToolTip="{Binding PathText}"/>
+                                                <TextBlock Text="{local:Tr Komut satırı}" Style="{StaticResource DetLabel}" Margin="0,6,0,0"/>
+                                                <TextBlock Text="{Binding Cmd}" Style="{StaticResource DetValue}" FontWeight="Normal" Foreground="{DynamicResource Text2}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Cmd}"/>
+                                            </StackPanel>
+                                            <StackPanel Width="230" Margin="0,0,24,10">
+                                                <TextBlock Text="{local:Tr Başlangıç zamanı}" Style="{StaticResource DetLabel}"/>
+                                                <TextBlock Text="{Binding StartText}" Style="{StaticResource DetValue}" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{local:Tr Üst işlem}" Style="{StaticResource DetLabel}" Margin="0,6,0,0"/>
+                                                <TextBlock Text="{Binding ParentText}" Style="{StaticResource DetValue}" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{local:Tr Pencere başlığı}" Style="{StaticResource DetLabel}" Margin="0,6,0,0"/>
+                                                <TextBlock Text="{Binding WinTitle}" Style="{StaticResource DetValue}" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{local:Tr Hizmetler}" Style="{StaticResource DetLabel}" Margin="0,6,0,0"/>
+                                                <TextBlock Text="{Binding Services}" Style="{StaticResource DetValue}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Services}"/>
+                                            </StackPanel>
+                                            <StackPanel Width="230" Margin="0,0,0,10">
+                                                <TextBlock Text="{local:Tr Ağ}" Style="{StaticResource DetLabel}"/>
+                                                <TextBlock Style="{StaticResource DetValue}" Foreground="{DynamicResource vNet}" TextTrimming="CharacterEllipsis">
+                                                    <Run Text="↓ "/><Run Text="{Binding NetRecvText, Mode=OneWay}"/><Run Text="   ↑ "/><Run Text="{Binding NetSentText, Mode=OneWay}"/>
+                                                </TextBlock>
+                                                <TextBlock Text="{local:Tr Disk okuma / yazma}" Style="{StaticResource DetLabel}" Margin="0,6,0,0"/>
+                                                <TextBlock Style="{StaticResource DetValue}" Foreground="{DynamicResource cDisk}" TextTrimming="CharacterEllipsis">
+                                                    <Run Text="{Binding ReadMbs, Mode=OneWay, StringFormat={}{0:0.00}}"/><Run Text=" / "/><Run Text="{Binding WriteMbs, Mode=OneWay, StringFormat={}{0:0.00}}"/><Run Text=" MB/s"/>
+                                                </TextBlock>
+                                                <TextBlock Text="GPU" Style="{StaticResource DetLabel}" Margin="0,6,0,0"/>
+                                                <TextBlock Style="{StaticResource DetValue}" Foreground="{DynamicResource vGpu}" TextTrimming="CharacterEllipsis">
+                                                    <Run Text="{Binding GpuText, Mode=OneWay}"/><Run Text=" %   "/><Run Text="{Binding GpuMemMb, Mode=OneWay, StringFormat={}{0:0}}"/><Run Text=" MB"/>
+                                                </TextBlock>
+                                                <TextBlock Text="{local:Tr Mimari / Oturum}" Style="{StaticResource DetLabel}" Margin="0,6,0,0"/>
+                                                <TextBlock Style="{StaticResource DetValue}" TextTrimming="CharacterEllipsis">
+                                                    <Run Text="{Binding Arch, Mode=OneWay}"/><Run Text="  /  "/><Run Text="{Binding Session, Mode=OneWay}"/>
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </WrapPanel>
+                                        <!-- Eylem düğmeleri: her zaman görünür, sığmazsa alt satıra geçer -->
+                                        <WrapPanel>
+                                            <Button Content="{local:Tr Sonlandır}" Style="{StaticResource DangerBtn}" Padding="12,6" Margin="0,0,8,8" Click="EndTask_Click"/>
+                                            <Button Content="{local:Tr İşlem ağacını sonlandır}" Padding="12,6" Margin="0,0,8,8" Click="EndTree_Click"/>
+                                            <Button Content="{local:Tr Duraklat / Devam}" Padding="12,6" Margin="0,0,8,8" Click="SuspendToggle_Click"/>
+                                            <Button Content="{local:Tr Verimlilik modu}" Padding="12,6" Margin="0,0,8,8" Click="Eco_Click"/>
+                                            <Button Content="{local:Tr Pencereye geç}" Padding="12,6" Margin="0,0,8,8" Click="SwitchTo_Click"/>
+                                            <Button Content="{local:Tr Dosya konumu}" Padding="12,6" Margin="0,0,8,8" Click="OpenLoc_Click"/>
+                                            <Button Content="{local:Tr Özellikler}" Padding="12,6" Margin="0,0,8,8" Click="FileProps_Click"/>
+                                            <Button Content="{local:Tr Ağ bağlantıları}" Padding="12,6" Margin="0,0,8,8" Click="ShowConns_Click"/>
+                                            <Button Content="{local:Tr Modüller}" Padding="12,6" Margin="0,0,8,8" Click="Modules_Click"/>
+                                            <Button Content="{local:Tr Yolu kopyala}" Padding="12,6" Margin="0,0,8,8" Click="CopyPath_Click"/>
+                                            <Button Content="{local:Tr İnternette ara}" Padding="12,6" Margin="0,0,8,8" Click="WebSearch_Click"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </DataGrid.RowDetailsTemplate>
+
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="Ad" Width="270" SortMemberPath="Name">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal">
+                                            <!-- Üst seviyelerin devam eden dikey çizgileri -->
+                                            <ItemsControl ItemsSource="{Binding Guides}" Focusable="False" IsHitTestVisible="False">
+                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Width="20">
+                                                            <Border BorderThickness="1.5,0,0,0" BorderBrush="{DynamicResource TreeLine}" Margin="8,0,0,0"
+                                                                    Visibility="{Binding Converter={StaticResource B2V}}"/>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <Grid Width="20" Visibility="{Binding IsChild, Converter={StaticResource B2V}}">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="*"/>
+                                                    <RowDefinition Height="*"/>
+                                                </Grid.RowDefinitions>
+                                                <Border BorderThickness="1.5,0,0,0" BorderBrush="{DynamicResource TreeLine}" Margin="8,0,0,0"/>
+                                                <Border x:Name="lower" Grid.Row="1" BorderThickness="1.5,1.5,0,0" BorderBrush="{DynamicResource TreeLine}" Margin="8,0,0,0"/>
+                                            </Grid>
+                                            <Border Width="{Binding ArrowSpace}" Height="22" Tag="arrow" Background="Transparent" Cursor="Hand" VerticalAlignment="Center"
+                                                    IsHitTestVisible="{Binding ArrowVisible}" ToolTip="{Binding ArrowTip}">
+                                                <TextBlock Text="{Binding ArrowGlyph}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource Text2}" IsHitTestVisible="False"/>
+                                            </Border>
+                                            <Image Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,9,0" VerticalAlignment="Center"
+                                                   RenderOptions.BitmapScalingMode="HighQuality"/>
+                                            <TextBlock x:Name="nm" Text="{Binding Display}" Style="{StaticResource CellName}" MaxWidth="190"/>
+                                            <Border Background="{DynamicResource TreeBadgeBg}" CornerRadius="9" Padding="7,1" Margin="9,0,0,0" VerticalAlignment="Center"
+                                                    Visibility="{Binding IsParent, Converter={StaticResource B2V}}">
+                                                <TextBlock Text="{Binding ChildBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
+                                            </Border>
+                                        </StackPanel>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding VLast}" Value="True">
+                                                <Setter TargetName="lower" Property="BorderThickness" Value="0,1.5,0,0"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsChild}" Value="True">
+                                                <Setter TargetName="nm" Property="FontWeight" Value="Normal"/>
+                                                <Setter TargetName="nm" Property="Foreground" Value="{DynamicResource Text2}"/>
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="PID" Binding="{Binding Pid}" SortMemberPath="Pid" Width="65"
+                                                ElementStyle="{StaticResource CellDim}"/>
+                            <DataGridTextColumn Header="Kullanıcı" Binding="{Binding User}" SortMemberPath="User" Width="100"
+                                                ElementStyle="{StaticResource CellUser}"/>
+                            <DataGridTextColumn Header="Tür" Binding="{Binding Type}" SortMemberPath="Type" Width="110"
+                                                ElementStyle="{StaticResource CellBlue}"/>
+                            <DataGridTextColumn Header="Durum" Binding="{Binding Status}" SortMemberPath="Status" Width="115"
+                                                ElementStyle="{StaticResource CellStatus}"/>
+                            <DataGridTemplateColumn Header="CPU %" Width="80" SortMemberPath="Cpu">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Cpu, StringFormat={}{0:0.0}}" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                   Foreground="{Binding Cpu, Converter={StaticResource Heat}, ConverterParameter=cpu}"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Bellek (MB)" Width="95" SortMemberPath="MemMb">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding MemMb, StringFormat={}{0:0.0}}" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                   Foreground="{Binding MemMb, Converter={StaticResource Heat}, ConverterParameter=mem}"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Disk (MB/s)" Width="95" SortMemberPath="IoMbs">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding IoMbs, StringFormat={}{0:0.00}}" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                   Foreground="{Binding IoMbs, Converter={StaticResource Heat}, ConverterParameter=io}"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Ağ" Binding="{Binding NetText}" SortMemberPath="NetBps" Width="95"
+                                                ElementStyle="{StaticResource CellNet}"/>
+                            <DataGridTextColumn Header="GPU %" Binding="{Binding GpuText}" SortMemberPath="Gpu" Width="75"
+                                                ElementStyle="{StaticResource CellGpu}"/>
+                            <DataGridTextColumn Header="Öncelik" Binding="{Binding Priority}" SortMemberPath="Priority" Width="110"
+                                                ElementStyle="{StaticResource CellPrio}"/>
+                            <DataGridTextColumn Header="İş parçacığı" Binding="{Binding Threads}" SortMemberPath="Threads" Width="95"
+                                                ElementStyle="{StaticResource CellThread}"/>
+                            <DataGridTextColumn Header="Handles" Binding="{Binding Handles}" SortMemberPath="Handles" Width="85"
+                                                ElementStyle="{StaticResource CellHandle}"/>
+                            <DataGridTextColumn Header="Pencere başlığı" Binding="{Binding WinTitle}" SortMemberPath="WinTitle" Width="220"
+                                                ElementStyle="{StaticResource CellSec}"/>
+                            <DataGridTextColumn Header="GPU belleği (MB)" Binding="{Binding GpuMemMb, StringFormat={}{0:0}}" SortMemberPath="GpuMemMb" Width="130"
+                                                ElementStyle="{StaticResource CellGpu}"/>
+                            <DataGridTextColumn Header="GPU motoru" Binding="{Binding GpuEngine}" SortMemberPath="GpuEngine" Width="120"
+                                                ElementStyle="{StaticResource CellGpu}"/>
+                            <DataGridTextColumn Header="Güç kullanımı" Binding="{Binding PowerText}" SortMemberPath="PowerScore" Width="120"
+                                                ElementStyle="{StaticResource CellSec}"/>
+                            <DataGridTextColumn Header="Güç kullanımı eğilimi" Binding="{Binding PowerTrendText}" SortMemberPath="PowerTrend" Width="160"
+                                                ElementStyle="{StaticResource CellSec}"/>
+                            <DataGridTextColumn Header="Ağ gönderilen" Binding="{Binding NetSentText}" SortMemberPath="NetSent" Width="115"
+                                                ElementStyle="{StaticResource CellNet}"/>
+                            <DataGridTextColumn Header="Ağ alınan" Binding="{Binding NetRecvText}" SortMemberPath="NetRecv" Width="100"
+                                                ElementStyle="{StaticResource CellNet}"/>
+                            <DataGridTextColumn Header="Toplam gönderilen" Binding="{Binding NetTotSentText}" SortMemberPath="NetTotSent" Width="135"
+                                                ElementStyle="{StaticResource CellNet}"/>
+                            <DataGridTextColumn Header="Toplam alınan" Binding="{Binding NetTotRecvText}" SortMemberPath="NetTotRecv" Width="120"
+                                                ElementStyle="{StaticResource CellNet}"/>
+                            <DataGridTextColumn Header="Disk okuma (MB/s)" Binding="{Binding ReadMbs, StringFormat={}{0:0.00}}" SortMemberPath="ReadMbs" Width="135"
+                                                ElementStyle="{StaticResource CellMisc}"/>
+                            <DataGridTextColumn Header="Disk yazma (MB/s)" Binding="{Binding WriteMbs, StringFormat={}{0:0.00}}" SortMemberPath="WriteMbs" Width="135"
+                                                ElementStyle="{StaticResource CellMisc}"/>
+                            <DataGridTextColumn Header="Bellek %" Binding="{Binding MemPct, StringFormat={}{0:0.0}}" SortMemberPath="MemPct" Width="90"
+                                                ElementStyle="{StaticResource CellMisc}"/>
+                            <DataGridTextColumn Header="Özel bellek (MB)" Binding="{Binding PrivMb, StringFormat={}{0:0.0}}" SortMemberPath="PrivMb" Width="125"
+                                                ElementStyle="{StaticResource CellMisc}"/>
+                            <DataGridTextColumn Header="En yüksek bellek (MB)" Binding="{Binding PeakMb, StringFormat={}{0:0.0}}" SortMemberPath="PeakMb" Width="165"
+                                                ElementStyle="{StaticResource CellMisc}"/>
+                            <DataGridTextColumn Header="CPU süresi" Binding="{Binding CpuTimeText}" SortMemberPath="CpuSec" Width="100"
+                                                ElementStyle="{StaticResource CellThread}"/>
+                            <DataGridTextColumn Header="Başlangıç zamanı" Binding="{Binding StartText}" SortMemberPath="Created" Width="160"
+                                                ElementStyle="{StaticResource CellMisc}"/>
+                            <DataGridTextColumn Header="Üst işlem" Binding="{Binding ParentText}" SortMemberPath="ParentPid" Width="150"
+                                                ElementStyle="{StaticResource CellUser}"/>
+                            <DataGridTextColumn Header="Açıklama" Binding="{Binding Desc}" SortMemberPath="Desc" Width="220"
+                                                ElementStyle="{StaticResource CellSec}"/>
+                            <DataGridTextColumn Header="Yayıncı" Binding="{Binding Company}" SortMemberPath="Company" Width="170"
+                                                ElementStyle="{StaticResource CellMisc}"/>
+                            <DataGridTextColumn Header="Sürüm" Binding="{Binding Version}" SortMemberPath="Version" Width="110"
+                                                ElementStyle="{StaticResource CellDim}"/>
+                            <DataGridTextColumn Header="Mimari" Binding="{Binding Arch}" SortMemberPath="Arch" Width="80"
+                                                ElementStyle="{StaticResource CellBlue}"/>
+                            <DataGridTextColumn Header="Oturum" Binding="{Binding Session}" SortMemberPath="Session" Width="80"
+                                                ElementStyle="{StaticResource CellDim}"/>
+                            <DataGridTextColumn Header="Yol" Binding="{Binding Path}" SortMemberPath="Path" Width="*" MinWidth="150"
+                                                ElementStyle="{StaticResource CellFaint}"/>
+                        </DataGrid.Columns>
+
+                        <DataGrid.ContextMenu>
+                            <ContextMenu Opened="ProcMenu_Opened">
+                                <MenuItem Header="Görevi sonlandır" InputGestureText="Del" Click="EndTask_Click"/>
+                                <MenuItem Header="İşlem ağacını sonlandır" Click="EndTree_Click"/>
+                                <MenuItem Header="Aynı adlı tüm işlemleri sonlandır" Click="EndSameName_Click"/>
+                                <Separator/>
+                                <MenuItem Header="Pencereye geç" Click="SwitchTo_Click"/>
+                                <MenuItem Header="Yeniden başlat" Click="RestartProc_Click"/>
+                                <MenuItem x:Name="MiDetails" Header="Ayrıntıları göster / gizle" Click="ToggleDetails_Click"/>
+                                <Separator/>
+                                <MenuItem x:Name="MiSuspend" Header="Duraklat (askıya al)" Click="SuspendToggle_Click"/>
+                                <MenuItem x:Name="MiEco" Header="Verimlilik modu" Click="Eco_Click"/>
+                                <MenuItem x:Name="MiPrio" Header="Öncelik">
+                                    <MenuItem x:Name="PrReal" Header="Gerçek zamanlı" Tag="RealTime" Click="Priority_Click"/>
+                                    <MenuItem x:Name="PrHigh" Header="Yüksek" Tag="High" Click="Priority_Click"/>
+                                    <MenuItem x:Name="PrAbove" Header="Normalin üstü" Tag="AboveNormal" Click="Priority_Click"/>
+                                    <MenuItem x:Name="PrNormal" Header="Normal" Tag="Normal" Click="Priority_Click"/>
+                                    <MenuItem x:Name="PrBelow" Header="Normalin altı" Tag="BelowNormal" Click="Priority_Click"/>
+                                    <MenuItem x:Name="PrIdle" Header="Düşük" Tag="Idle" Click="Priority_Click"/>
+                                    <Separator/>
+                                    <MenuItem x:Name="MiRule" Header="Bu uygulama için hatırla" Click="Rule_Click"
+                                              ToolTip="Bu uygulama her açıldığında şimdiki önceliği ve verimlilik modunu kendiliğinden uygular"/>
+                                </MenuItem>
+                                <MenuItem Header="Benzeşimi ayarla…" Click="Affinity_Click"/>
+                                <MenuItem Header="Bellek dökümü oluştur…" Click="Dump_Click"/>
+                                <Separator/>
+                                <MenuItem Header="Ağ bağlantılarını göster" Click="ShowConns_Click"/>
+                                <MenuItem Header="Hizmetlere git" Click="GoServices_Click"/>
+                                <MenuItem Header="Yüklü modülleri (DLL) göster…" Click="Modules_Click"/>
+                                <Separator/>
+                                <MenuItem Header="Dosya konumunu aç" Click="OpenLoc_Click"/>
+                                <MenuItem Header="Burada komut istemi aç" Click="OpenCmd_Click"/>
+                                <MenuItem Header="Özellikler" Click="FileProps_Click"/>
+                                <Separator/>
+                                <MenuItem Header="Kopyala">
+                                    <MenuItem Header="Adı" Click="CopyName_Click"/>
+                                    <MenuItem Header="PID" Click="CopyPid_Click"/>
+                                    <MenuItem Header="Yolu" Click="CopyPath_Click"/>
+                                    <MenuItem Header="Komut satırını" Click="CopyCmd_Click"/>
+                                    <MenuItem Header="Satırın tamamını" Click="CopyRow_Click"/>
+                                </MenuItem>
+                                <MenuItem Header="İnternette ara" Click="WebSearch_Click"/>
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
+                    </DataGrid>
+
+                    <!-- 3.20: seçili işlem sıralamayla ekrandan çıkınca tablo zorla kaydırılmaz; kenarda bu küçük düğme
+                         belirir ("↓ devenv"). Tıklayınca liste yumuşak bir kaydırmayla seçili işleme gider. -->
+                    <Border x:Name="SelJump" Grid.Row="3" Panel.ZIndex="5" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                            Margin="0,52,0,16" Padding="14,7" CornerRadius="16" Cursor="Hand" Visibility="Collapsed" Opacity="0"
+                            Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Accent}" BorderThickness="1.5"
+                            MouseLeftButtonUp="SelJump_Click" ToolTip="{local:Tr Seçili işleme git}">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity="0.35"/>
+                        </Border.Effect>
+                        <TextBlock x:Name="SelJumpText" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"
+                                   TextTrimming="CharacterEllipsis" MaxWidth="360"/>
+                    </Border>
+
+                    <!-- Seçili işlem çubuğu -->
+                    <Border Grid.Row="4" Background="{DynamicResource SelBar}" BorderBrush="{DynamicResource SelBarBorder}" BorderThickness="0,2,0,0"
+                            CornerRadius="0,0,10,10" Padding="16,11" Margin="0,2,0,0">
+                        <TextBlock x:Name="SelText" Foreground="{DynamicResource Text2}" TextTrimming="CharacterEllipsis"/>
+                    </Border>
+                </Grid>
+
+                <!-- ========== PERFORMANS ========== -->
+                <Grid x:Name="PagePerf" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Margin="0,0,0,12">
+                        <Border Width="5" Height="28" CornerRadius="3" Background="{DynamicResource cRam}" Margin="0,0,12,0"/>
+                        <TextBlock Text="Performans" Style="{StaticResource PageTitle}"/>
+                    </DockPanel>
+
+                    <ScrollViewer x:Name="PerfScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+<StackPanel>
+                    <!-- "Tüm çekirdekler": çekirdek kartı kartların ÜSTÜNDE tam genişlikte açılır; alttaki çıkıntı
+                         İşlemci kartını gösterir (büyük pencerede kutucuklar yana yayılır, daha fazla sütun sığar) -->
+                    <Grid x:Name="CpuExpandRow" Visibility="Collapsed">
+                        <Border x:Name="CoresCard" Style="{StaticResource Card}" Margin="6,6,6,12" Padding="16,12,16,14"
+                                BorderBrush="{DynamicResource cCpu}" BorderThickness="1.5" RenderTransformOrigin="0.2,1">
+                            <Border.RenderTransform>
+                                <ScaleTransform ScaleX="1" ScaleY="1"/>
+                            </Border.RenderTransform>
+                            <DockPanel>
+                                <DockPanel DockPanel.Dock="Top" Margin="2,0,0,10">
+                                    <Button DockPanel.Dock="Right" Content="✕" Padding="9,3" Click="CoresClose_Click" ToolTip="Kapat"/>
+                                    <TextBlock x:Name="CoresTitle" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource cCpu}"
+                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                        <Run Text="İŞLEMCİ"/><Run Text="  ▸  " Foreground="{DynamicResource TextDim}"/><Run Text="MANTIKSAL İŞLEMCİLER"/>
+                                    </TextBlock>
+                                </DockPanel>
+                                <UniformGrid x:Name="CpuCoresPanel"/>
+                            </DockPanel>
+                        </Border>
+                        <!-- Alttaki İşlemci kartına bağlayan çıkıntı -->
+                        <Path x:Name="CoresNotch" Data="M0,0 L9,9 L18,0 Z" Fill="{DynamicResource cCpu}"
+                              HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="60,0,0,3"/>
+                    </Grid>
+<UniformGrid x:Name="PerfGrid" Columns="3" Rows="2">
+
+                        <!-- CPU -->
+                        <Border Style="{StaticResource CardBtn}" Tag="cpu" MouseLeftButtonUp="Card_Click"
+                                ContextMenu="{StaticResource CardMenu}">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="İŞLEMCİ (CPU)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource cCpu}"/>
+                                <!-- Sığmazsa yazı kesilmez, orantılı küçülür -->
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Grid.Row="1" Margin="0,4,0,0">
+                                    <TextBlock x:Name="CpuText" FontSize="30" FontWeight="SemiBold" Foreground="{DynamicResource TextStrong}"/>
+                                </Viewbox>
+                                <TextBlock x:Name="CpuSub" Grid.Row="2" FontSize="11" Foreground="{DynamicResource TextDim}" TextTrimming="CharacterEllipsis"/>
+                                <Grid Grid.Row="3" Margin="0,10,0,0">
+                                    <local:LineChart x:Name="CpuChart" Max="100"/>
+                                </Grid>
+                            </Grid>
+                        </Border>
+
+                        <!-- RAM -->
+                        <Border Style="{StaticResource CardBtn}" Tag="ram" MouseLeftButtonUp="Card_Click"
+                                ContextMenu="{StaticResource CardMenu}">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="BELLEK (RAM)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource cRam}"/>
+                                <!-- Sığmazsa yazı kesilmez, orantılı küçülür -->
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Grid.Row="1" Margin="0,8,0,0">
+                                    <TextBlock x:Name="RamText" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource TextStrong}"/>
+                                </Viewbox>
+                                <TextBlock x:Name="RamSub" Grid.Row="2" FontSize="11" Foreground="{DynamicResource TextDim}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                <local:LineChart x:Name="RamChart" Grid.Row="3" Max="100" Margin="0,10,0,0"/>
+                            </Grid>
+                        </Border>
+
+                        <!-- GPU -->
+                        <Border Style="{StaticResource CardBtn}" Tag="gpu" MouseLeftButtonUp="Card_Click"
+                                ContextMenu="{StaticResource CardMenu}">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="GPU" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource cGpu}"/>
+                                <!-- Sığmazsa yazı kesilmez, orantılı küçülür -->
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Grid.Row="1" Margin="0,4,0,0">
+                                    <TextBlock x:Name="GpuText" FontSize="30" FontWeight="SemiBold" Foreground="{DynamicResource TextStrong}"/>
+                                </Viewbox>
+                                <TextBlock x:Name="GpuSub" Grid.Row="2" FontSize="11" Foreground="{DynamicResource TextDim}" TextTrimming="CharacterEllipsis"/>
+                                <local:LineChart x:Name="GpuChart" Grid.Row="3" Max="100" Margin="0,10,0,0"/>
+                            </Grid>
+                        </Border>
+
+                        <!-- DİSK -->
+                        <Border Style="{StaticResource CardBtn}" Tag="disk" MouseLeftButtonUp="Card_Click"
+                                ContextMenu="{StaticResource CardMenu}">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock x:Name="DiskTitle" Text="DİSK" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource cDisk}"/>
+                                <!-- İki değer yan yana: renkli işaret + etiket + değer (grafikteki çizgilerle aynı renk) -->
+                                <Grid Grid.Row="1" Margin="0,6,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,8,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Width="14" Height="3" CornerRadius="1.5" Background="{DynamicResource cDisk}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                            <TextBlock Text="Okuma" FontSize="11" Foreground="{DynamicResource TextDim}"/>
+                                        </StackPanel>
+                                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                            <TextBlock x:Name="DiskText" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextStrong}"/>
+                                        </Viewbox>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Line X1="0" X2="14" Y1="1.5" Y2="1.5" StrokeThickness="2.5" StrokeDashArray="1.4,1" Stroke="{DynamicResource cDisk2}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                            <TextBlock Text="Yazma" FontSize="11" Foreground="{DynamicResource TextDim}"/>
+                                        </StackPanel>
+                                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                            <TextBlock x:Name="DiskWText" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextStrong}"/>
+                                        </Viewbox>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock x:Name="DiskSub" Grid.Row="2" FontSize="11" Foreground="{DynamicResource TextDim}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                <local:LineChart x:Name="DiskChart" Grid.Row="3" AutoMax="True" Margin="0,10,0,0"/>
+                            </Grid>
+                        </Border>
+
+                        <!-- AĞ -->
+                        <Border Style="{StaticResource CardBtn}" Tag="net" MouseLeftButtonUp="Card_Click"
+                                ContextMenu="{StaticResource CardMenu}">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="AĞ" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource cNet}"/>
+                                <!-- İki değer yan yana: renkli işaret + etiket + değer (grafikteki çizgilerle aynı renk) -->
+                                <Grid Grid.Row="1" Margin="0,6,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,8,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Width="14" Height="3" CornerRadius="1.5" Background="{DynamicResource cNet}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                            <TextBlock Text="↓ İndirme" FontSize="11" Foreground="{DynamicResource TextDim}"/>
+                                        </StackPanel>
+                                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                            <TextBlock x:Name="NetText" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextStrong}"/>
+                                        </Viewbox>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Line X1="0" X2="14" Y1="1.5" Y2="1.5" StrokeThickness="2.5" StrokeDashArray="1.4,1" Stroke="{DynamicResource cNet2}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                            <TextBlock Text="↑ Yükleme" FontSize="11" Foreground="{DynamicResource TextDim}"/>
+                                        </StackPanel>
+                                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                            <TextBlock x:Name="NetUpText" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextStrong}"/>
+                                        </Viewbox>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock x:Name="NetSub" Grid.Row="2" FontSize="11" Foreground="{DynamicResource TextDim}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                <local:LineChart x:Name="NetChart" Grid.Row="3" AutoMax="True" Margin="0,10,0,0"/>
+                            </Grid>
+                        </Border>
+
+                        <!-- SİSTEM -->
+                        <Border Style="{StaticResource CardBtn}" Tag="sys" MouseLeftButtonUp="Card_Click">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="SİSTEM" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource cSet}"/>
+                                <!-- Sığmazsa yazı kesilmez, orantılı küçülür -->
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Grid.Row="1" Margin="0,6,0,0">
+                                    <TextBlock x:Name="SysText" FontSize="26" FontWeight="SemiBold" Foreground="{DynamicResource TextStrong}"/>
+                                </Viewbox>
+                                <TextBlock x:Name="SysSub" Grid.Row="2" FontSize="12.5" Foreground="{DynamicResource Text2}" TextWrapping="Wrap" Margin="0,10,0,0" LineHeight="20"/>
+                            </Grid>
+                        </Border>
+                    </UniformGrid>
+
+</StackPanel>
+</ScrollViewer>
+
+                    <TextBlock x:Name="TopText" Grid.Row="2" Foreground="{DynamicResource Text2}" Margin="8,10,0,0" TextTrimming="CharacterEllipsis"/>
+                </Grid>
+
+                <!-- ========== AYRINTI ========== -->
+                <Grid x:Name="PageDetail" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Margin="0,0,0,10">
+                        <Button DockPanel.Dock="Left" Content="←  Geri" Click="DetailBack_Click" Margin="0,0,18,0"/>
+                        <Border x:Name="DetBar" Width="5" Height="28" CornerRadius="3" Background="{DynamicResource cCpu}" Margin="0,0,12,0"/>
+                        <TextBlock x:Name="DetTitle" Style="{StaticResource PageTitle}"/>
+                        <TextBlock Text="Geri dönmek için soldaki “Performans” sekmesine de tıklayabilirsin" Foreground="{DynamicResource TextFaint}"
+                                   VerticalAlignment="Center" Margin="22,0,0,0" FontSize="12"/>
+                    </DockPanel>
+
+                    <Border x:Name="DetChartCard" Grid.Row="1" Style="{StaticResource Card}" Height="230" Padding="18,12">
+                        <Grid>
+                            <TextBlock x:Name="DetValue" FontSize="26" FontWeight="SemiBold" Foreground="{DynamicResource TextStrong}"
+                                       VerticalAlignment="Top" HorizontalAlignment="Left" Panel.ZIndex="2" TextTrimming="CharacterEllipsis"/>
+                            <local:LineChart x:Name="DetChart" Margin="0,40,0,0"/>
+                            <!-- Bellek bileşimi (Görev Yöneticisi'ndeki çubuk): kullanımda / değiştirilmiş / beklemede / boş.
+                                 Altındaki açıklama her rengin ne olduğunu yazar; çubuğun bir parçasının üzerine gelince
+                                 farenin yanında o parçanın adı, miktarı ve anlamı görünür. -->
+                            <StackPanel x:Name="MemComp" VerticalAlignment="Bottom" Visibility="Collapsed" SizeChanged="MemComp_SizeChanged">
+                                <Grid x:Name="McBar" Height="14" Background="Transparent" MouseMove="McBar_MouseMove" MouseLeave="McBar_MouseLeave">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition x:Name="McUse" Width="1*"/>
+                                        <ColumnDefinition x:Name="McMod" Width="0*"/>
+                                        <ColumnDefinition x:Name="McStb" Width="1*"/>
+                                        <ColumnDefinition x:Name="McFree" Width="1*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border x:Name="McUseB" Tag="use" Background="{DynamicResource cRam}" CornerRadius="4,0,0,4"/>
+                                    <Border x:Name="McModB" Tag="mod" Grid.Column="1" Background="{DynamicResource cRam}" Opacity="0.6"/>
+                                    <Border x:Name="McStbB" Tag="stb" Grid.Column="2" Background="{DynamicResource cRam}" Opacity="0.3"/>
+                                    <Border x:Name="McFreeB" Tag="free" Grid.Column="3" Background="Transparent" BorderBrush="{DynamicResource cRam}" BorderThickness="1.2" CornerRadius="0,4,4,0" Opacity="0.55"/>
+                                </Grid>
+                                <!-- Renk açıklaması (dar pencerede alt satıra kayar) -->
+                                <WrapPanel Margin="0,6,0,0">
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,16,2">
+                                        <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource cRam}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                        <TextBlock x:Name="McUseT" FontSize="11" Foreground="{DynamicResource Text2}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,16,2">
+                                        <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource cRam}" Opacity="0.6" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                        <TextBlock x:Name="McModT" FontSize="11" Foreground="{DynamicResource Text2}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,16,2">
+                                        <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource cRam}" Opacity="0.3" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                        <TextBlock x:Name="McStbT" FontSize="11" Foreground="{DynamicResource Text2}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,16,2">
+                                        <Border Width="10" Height="10" CornerRadius="2" BorderBrush="{DynamicResource cRam}" BorderThickness="1.2" Opacity="0.55" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                        <TextBlock x:Name="McFreeT" FontSize="11" Foreground="{DynamicResource Text2}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </WrapPanel>
+                            </StackPanel>
+                            <!-- Çekirdek kutucukları yer yetmezse kendi içinde kayar (alttaki kutular küçülmez) -->
+                            <ScrollViewer x:Name="DetCoresScroll" Margin="0,40,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                          Visibility="{Binding Visibility, ElementName=DetCoresPanel}">
+                                <UniformGrid x:Name="DetCoresPanel" Visibility="Collapsed"/>
+                            </ScrollViewer>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Panel.ZIndex="3">
+                                <CheckBox x:Name="DetKernel" Content="Çekirdek sürelerini göster" Margin="0,0,18,0" Visibility="Collapsed"
+                                          ToolTip="Grafikte işlemcinin Windows çekirdeğinde (sürücüler, sistem) geçirdiği süreyi kesik çizgiyle gösterir"
+                                          Checked="DetKernel_Changed" Unchecked="DetKernel_Changed"/>
+                                <CheckBox x:Name="DetAllCores" Content="Tüm mantıksal işlemcileri göster"
+                                          Visibility="Collapsed" Checked="DetAllCores_Changed" Unchecked="DetAllCores_Changed"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Geniş pencerede yan yana, dar pencerede alt alta (kod: LayoutDetBody); tablo hiçbir zaman sıkışmaz -->
+                    <!-- 3.24: Disk ayrıntısında fiziksel diskler (birden çok disk varsa): "Tümü" + her disk bir kutucuk.
+                         Kutucuğa tıklayınca sayfa yenilenmeden o diske geçilir (kod: BuildDetDisks / SelectDetDisk). -->
+                    <UniformGrid x:Name="DetDisks" Grid.Row="2" Visibility="Collapsed" Margin="0,2,0,8"/>
+
+                    <Grid x:Name="DetBody" Grid.Row="3" Margin="0,0,0,0" SizeChanged="DetBody_SizeChanged">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition x:Name="DetCol0" Width="*"/>
+                            <ColumnDefinition x:Name="DetCol1" Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition x:Name="DetRow0" Height="*"/>
+                            <RowDefinition x:Name="DetRow1" Height="0"/>
+                        </Grid.RowDefinitions>
+
+                        <Border x:Name="DetInfoCard" Style="{StaticResource Card}" Padding="18,14">
+                            <DockPanel>
+                                <TextBlock Text="BİLGİLER" DockPanel.Dock="Top" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource HeaderFg}" Margin="0,0,0,10"/>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsControl x:Name="DetKv">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Width="{Binding W}" Margin="0,0,10,9">
+                                                    <TextBlock Text="{Binding Key}" FontSize="10.5" Foreground="{DynamicResource TextDim}" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding Value}" FontSize="13" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource Text}" TextWrapping="Wrap" MaxHeight="72"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </DockPanel>
+                        </Border>
+
+                        <Border x:Name="DetTableCard" Grid.Column="1" Style="{StaticResource Card}" Padding="0">
+                            <DockPanel>
+                                <DockPanel DockPanel.Dock="Top" Margin="20,14,14,8">
+                                    <TextBlock x:Name="DetTableTitle" FontSize="12" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource HeaderFg}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
+                                <!-- Adaptörler / Uygulamalar: başlığın sağında değil kendi satırında (dar pencerede başlık kesilmesin) -->
+                                <StackPanel x:Name="NetTabs" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="20,0,14,8">
+                                    <RadioButton x:Name="NetTabAdp" GroupName="NetTab" Tag="adp" Content="Adaptörler" Style="{StaticResource SegBtn}" IsChecked="True" Checked="NetTab_Checked"/>
+                                    <RadioButton x:Name="NetTabApp" GroupName="NetTab" Tag="app" Content="Uygulamalar" Style="{StaticResource SegBtn}" Margin="0" Checked="NetTab_Checked"/>
+                                </StackPanel>
+                                <!-- Ağ kartı seçimi tek satırda (kart çoksa yatay kayar, tabloyu aşağı itmez);
+                                     sanal kartlar varsayılan olarak gizli, "+N sanal kart" ile açılır -->
+                                <ScrollViewer x:Name="NetAdpBar" DockPanel.Dock="Top" Margin="20,0,14,6" Visibility="Collapsed"
+                                              HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" PreviewMouseWheel="NetAdpBar_Wheel">
+                                    <StackPanel x:Name="NetAdpTabs" Orientation="Horizontal" Margin="0,0,0,4"/>
+                                </ScrollViewer>
+                                <Border x:Name="NetNote" DockPanel.Dock="Bottom" Visibility="Collapsed" Margin="14,6,14,12" Padding="12,9"
+                                        CornerRadius="9" Background="{DynamicResource AccentSoft}">
+                                    <DockPanel>
+                                        <Button x:Name="NetNoteBtn" DockPanel.Dock="Right" Content="Yönetici olarak başlat" Style="{StaticResource AccentBtn}" Padding="10,5" Margin="10,0,0,0" Click="RunAdmin_Click"/>
+                                        <TextBlock x:Name="NetNoteText" Text="Uygulama başına ağ hızını (alınan / gönderilen) Windows yalnızca yönetici izniyle verir. Şu an izinsiz okunabilen bağlantı bilgileri gösteriliyor." TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource Text}" FontSize="12" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                </Border>
+                                <Grid x:Name="DetTableArea" SizeChanged="DetTableArea_SizeChanged">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition x:Name="DetGridRow" Height="*"/>
+                                        <RowDefinition x:Name="DriveRow" Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <DataGrid x:Name="DetGrid" AutoGenerateColumns="False" MinHeight="90" HorizontalScrollBarVisibility="Disabled" SelectionChanged="DetGrid_SelectionChanged"
+                                              MouseDoubleClick="DetGrid_DoubleClick" ContextMenuOpening="DetGrid_CtxOpening"
+                                              PreviewMouseLeftButtonDown="DetGrid_MouseDown"
+                                              PreviewMouseRightButtonDown="DetGrid_RightClick">
+                                        <DataGrid.ContextMenu><ContextMenu/></DataGrid.ContextMenu>
+                                    </DataGrid>
+                                    <!-- Sürücü ayrıntıları. Alan yetiyorsa tablonun altında açılır; dar / alçak pencerede tablonun
+                                         yerini alır (‹ düğmesiyle sürücü listesine dönülür). Başlık dışındaki her şey kendi içinde kayar,
+                                         böylece küçük pencerede hiçbir şey birbirinin üstüne binmez. -->
+                                    <Border x:Name="DriveCard" Grid.Row="1" Visibility="Collapsed" Margin="14,4,14,12" Padding="14,10,8,8"
+                                            CornerRadius="10" Background="{DynamicResource AccentSoft}">
+                                        <DockPanel>
+                                            <DockPanel DockPanel.Dock="Top" Margin="0,0,6,8">
+                                                <Button x:Name="DriveBack" DockPanel.Dock="Left" Padding="10,6" Margin="0,0,10,0" Click="DriveClose_Click"
+                                                        ToolTip="Sürücü listesine dön" Visibility="Collapsed" VerticalAlignment="Center">
+                                                    <Path Data="M5,0 L0,5 L5,10" Stroke="{DynamicResource Text}" StrokeThickness="1.8" Width="6" Height="10" Stretch="Fill"
+                                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                                </Button>
+                                                <Button x:Name="DriveX" DockPanel.Dock="Right" Content="✕" Padding="8,2" Click="DriveClose_Click" ToolTip="Kapat" VerticalAlignment="Center"/>
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock x:Name="DriveTitle" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextStrong}" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock x:Name="DriveSub" FontSize="11.5" Foreground="{DynamicResource TextDim}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                                                </StackPanel>
+                                            </DockPanel>
+                                            <ScrollViewer x:Name="DriveScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                                <StackPanel Margin="0,0,6,0">
+                                                    <!-- Doluluk -->
+                                                    <ProgressBar x:Name="DriveBar" Style="{StaticResource UsageBar}" Height="8"/>
+                                                    <TextBlock x:Name="DriveSpace" FontSize="11.5" Foreground="{DynamicResource Text2}" Margin="0,5,0,0" TextWrapping="Wrap"/>
+                                                    <!-- Canlı okuma / yazma: çizgi örnekleri grafikteki çizgilerle aynı (düz = okuma, kesik = yazma) -->
+                                                    <WrapPanel Margin="0,10,0,2">
+                                                        <Border CornerRadius="8" Padding="10,6" Margin="0,0,8,6" Background="{DynamicResource CardBg}">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Line X1="1" Y1="5" X2="19" Y2="5" Width="20" Height="10" Stroke="{DynamicResource cDisk}" StrokeThickness="2.5"
+                                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                                <TextBlock Text="Okuma" Foreground="{DynamicResource TextDim}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                                <TextBlock x:Name="DriveRead" Text="-" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource cDisk}" VerticalAlignment="Center"/>
+                                                            </StackPanel>
+                                                        </Border>
+                                                        <Border CornerRadius="8" Padding="10,6" Margin="0,0,8,6" Background="{DynamicResource CardBg}">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Line X1="0" Y1="5" X2="20" Y2="5" Width="20" Height="10" Stroke="{DynamicResource cDisk2}" StrokeThickness="2"
+                                                                      StrokeDashArray="3 2" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                                <TextBlock Text="Yazma" Foreground="{DynamicResource TextDim}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                                <TextBlock x:Name="DriveWrite" Text="-" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource cDisk2}" VerticalAlignment="Center"/>
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </WrapPanel>
+                                                    <WrapPanel Margin="0,2,0,6">
+                                                        <Button Content="Sürücüyü aç" Padding="10,5" Margin="0,0,8,6" Click="DriveOpen_Click"/>
+                                                        <Button Content="Özellikler" Padding="10,5" Margin="0,0,8,6" Click="DriveProps_Click"/>
+                                                        <Button Content="Yolu kopyala" Padding="10,5" Margin="0,0,8,6" Click="DriveCopy_Click"/>
+                                                        <Button Content="Disk Temizleme" Padding="10,5" Margin="0,0,8,6" Click="DriveClean_Click"/>
+                                                    </WrapPanel>
+                                                    <ItemsControl x:Name="DriveKv">
+                                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <StackPanel Width="160" Margin="0,0,10,8">
+                                                                    <TextBlock Text="{Binding Key}" FontSize="10.5" Foreground="{DynamicResource TextDim}" TextWrapping="Wrap"/>
+                                                                    <TextBlock Text="{Binding Value}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Text}" TextWrapping="Wrap" ToolTip="{Binding Value}"/>
+                                                                </StackPanel>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </ScrollViewer>
+                                        </DockPanel>
+                                    </Border>
+                                </Grid>
+                            </DockPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Sistem ayrıntısı (CPU-Z benzeri): kod ile doldurulur -->
+                    <ScrollViewer x:Name="SysScroll" Grid.Row="1" Grid.RowSpan="3" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" SizeChanged="Content_SizeChanged">
+                        <WrapPanel x:Name="SysPanel"/>
+                    </ScrollViewer>
+                </Grid>
+
+                <!-- ========== UYGULAMA GEÇMİŞİ ========== -->
+                <Grid x:Name="PageHist" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <!-- Üst bölüm iki satır: dar pencerede başlık, düğmeler ve arama birbirinin üstüne binmez -->
+                    <StackPanel Margin="0,0,0,12">
+                        <DockPanel Margin="0,0,0,10">
+                            <Border Width="5" Height="28" CornerRadius="3" Background="{DynamicResource cHist}" Margin="0,0,12,0" DockPanel.Dock="Left"/>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="Sütunlar ▾" Click="GridCols_Click" Tag="HistGrid" Margin="0,0,8,0"/>
+                                <Button Content="CSV'ye aktar" Click="HistExport_Click" Margin="0,0,8,0"/>
+                                <Button Content="Sıfırla" Style="{StaticResource DangerBtn}" Click="HistReset_Click"/>
+                            </StackPanel>
+                            <TextBlock Text="Uygulama geçmişi" Style="{StaticResource PageTitle}" TextTrimming="CharacterEllipsis" Margin="0,0,16,0"/>
+                        </DockPanel>
+                        <DockPanel>
+                            <CheckBox x:Name="HistOnlyRun" DockPanel.Dock="Right" Content="Sadece çalışanlar" Margin="12,0,0,0" VerticalAlignment="Center"
+                                      Checked="HistFilter_Changed" Unchecked="HistFilter_Changed"/>
+                            <Grid>
+                                <TextBox x:Name="HistSearch" TextChanged="HistSearch_Changed"/>
+                                <TextBlock x:Name="HistSearchHint" Text="Uygulama ara…" Foreground="{DynamicResource TextFaint}"
+                                           IsHitTestVisible="False" VerticalAlignment="Center" Margin="14,0,0,0" TextTrimming="CharacterEllipsis"/>
+                            </Grid>
+                        </DockPanel>
+                    </StackPanel>
+
+                    <UniformGrid x:Name="HistChips" Grid.Row="1" Columns="5" Margin="0,0,0,12">
+                        <Border Style="{StaticResource Chip}" BorderBrush="{DynamicResource cHist}">
+                            <StackPanel>
+                                <TextBlock Text="UYGULAMA" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource cHist}" TextTrimming="CharacterEllipsis"/>
+                                <!-- Sığmazsa yazı kesilmez, orantılı küçülür -->
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,2,0,0">
+                                    <TextBlock x:Name="HsApps" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextStrong}"/>
+                                </Viewbox>
+                                <TextBlock x:Name="HsRun" FontSize="11" Foreground="{DynamicResource TextDim}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Chip}" BorderBrush="{DynamicResource cCpu}">
+                            <StackPanel>
+                                <TextBlock Text="TOPLAM CPU SÜRESİ" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource cCpu}" TextTrimming="CharacterEllipsis"/>
+                                <!-- Sığmazsa yazı kesilmez, orantılı küçülür -->
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,2,0,0">
+                                    <TextBlock x:Name="HsCpu" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextStrong}"/>
+                                </Viewbox>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Chip}" BorderBrush="{DynamicResource cDisk}">
+                            <StackPanel>
+                                <TextBlock Text="TOPLAM DİSK I/O" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource cDisk}" TextTrimming="CharacterEllipsis"/>
+                                <!-- Sığmazsa yazı kesilmez, orantılı küçülür -->
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,2,0,0">
+                                    <TextBlock x:Name="HsDisk" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextStrong}"/>
+                                </Viewbox>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Chip}" BorderBrush="{DynamicResource cNet}">
+                            <StackPanel>
+                                <TextBlock Text="TOPLAM AĞ" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource cNet}" TextTrimming="CharacterEllipsis"/>
+                                <!-- Sığmazsa yazı kesilmez, orantılı küçülür -->
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,2,0,0">
+                                    <TextBlock x:Name="HsNet" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextStrong}"/>
+                                </Viewbox>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Chip}" BorderBrush="{DynamicResource cRam}" Margin="0">
+                            <StackPanel>
+                                <TextBlock Text="KAYIT BAŞLANGICI" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource cRam}" TextTrimming="CharacterEllipsis"/>
+                                <!-- Sığmazsa yazı kesilmez, orantılı küçülür -->
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,2,0,0">
+                                    <TextBlock x:Name="HsSince" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextStrong}"/>
+                                </Viewbox>
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+
+                    <DataGrid x:Name="HistGrid" Grid.Row="2" AutoGenerateColumns="False"
+                              ContextMenuOpening="Grid_CtxOpening" PreviewMouseRightButtonDown="Grid_RightClick">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="Uygulama" Width="230" SortMemberPath="Name">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Image Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,9,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource CellName}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Durum" Binding="{Binding State}" SortMemberPath="Running" Width="120" MinWidth="110">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                        <Setter Property="VerticalAlignment" Value="Center"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource TextDim}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource hGreen}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="CPU süresi (sn)" Binding="{Binding CpuSec, StringFormat={}{0:0.0}}" SortMemberPath="CpuSec" Width="120"
+                                                ElementStyle="{StaticResource CellCyan}"/>
+                            <DataGridTextColumn Header="Disk okuma (MB)" Binding="{Binding ReadMb, StringFormat={}{0:0.0}}" SortMemberPath="ReadMb" Width="130"
+                                                ElementStyle="{StaticResource CellGreen}"/>
+                            <DataGridTextColumn Header="Disk yazma (MB)" Binding="{Binding WriteMb, StringFormat={}{0:0.0}}" SortMemberPath="WriteMb" Width="130"
+                                                ElementStyle="{StaticResource CellPrio}"/>
+                            <DataGridTextColumn Header="Ağ gönderilen (MB)" Binding="{Binding SentMb, StringFormat={}{0:0.0}}" SortMemberPath="SentMb" Width="150"
+                                                ElementStyle="{StaticResource CellNet}"/>
+                            <DataGridTextColumn Header="Ağ alınan (MB)" Binding="{Binding RecvMb, StringFormat={}{0:0.0}}" SortMemberPath="RecvMb" Width="130"
+                                                ElementStyle="{StaticResource CellGpu}"/>
+                            <DataGridTextColumn Header="En yüksek bellek (MB)" Binding="{Binding PeakMem, StringFormat={}{0:0}}" SortMemberPath="PeakMem" Width="160"
+                                                ElementStyle="{StaticResource CellUser}"/>
+                            <DataGridTextColumn Header="Çalışan sayısı" Binding="{Binding Running}" SortMemberPath="Running" Width="115"
+                                                ElementStyle="{StaticResource CellThread}"/>
+                            <DataGridTextColumn Header="Son görülme" Binding="{Binding Last}" SortMemberPath="Last" Width="*" MinWidth="150"
+                                                ElementStyle="{StaticResource CellMisc}"/>
+                        </DataGrid.Columns>
+                        <DataGrid.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="İşleme git" Click="HistGo_Click"/>
+                                <MenuItem Header="Dosya konumunu aç" Click="HistOpenLoc_Click"/>
+                                <MenuItem Header="Adı kopyala" Click="HistCopy_Click"/>
+                                <Separator/>
+                                <MenuItem Header="Listeden kaldır" Click="HistRemove_Click"/>
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
+                    </DataGrid>
+                </Grid>
+
+                <!-- ========== BAŞLANGIÇ ========== -->
+                <Grid x:Name="PageStartup" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <StackPanel Margin="0,0,0,14">
+                        <DockPanel Margin="0,0,0,8">
+                            <Border Width="5" Height="28" CornerRadius="3" Background="{DynamicResource cDisk}" Margin="0,0,12,0" DockPanel.Dock="Left"/>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="Sütunlar ▾" Click="GridCols_Click" Tag="StartupGrid" Margin="0,0,8,0"/>
+                                <Button Content="Aç / Kapat" Style="{StaticResource GreenBtn}" Click="ToggleStartup_Click" Margin="0,0,8,0"/>
+                                <Button Content="Yenile" Click="StartupRefresh_Click"/>
+                            </StackPanel>
+                            <TextBlock Text="Başlangıç uygulamaları" Style="{StaticResource PageTitle}" TextTrimming="CharacterEllipsis" Margin="0,0,16,0"/>
+                        </DockPanel>
+                        <DockPanel>
+                            <!-- Son açılışta bilgisayarın donanım (BIOS/UEFI) aşamasında geçen süre -->
+                            <Border DockPanel.Dock="Right" CornerRadius="9" Padding="10,3" Background="{DynamicResource AccentSoft}" VerticalAlignment="Center"
+                                    ToolTip="Son açılışta, Windows yüklenmeye başlamadan önce donanımın (BIOS / UEFI) hazırlanması için geçen süre. Görev Yöneticisi'ndeki &quot;Son BIOS süresi&quot; ile aynıdır.">
+                                <TextBlock x:Name="BiosText" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
+                            </Border>
+                            <TextBlock Text="Windows ile birlikte açılan programları yönet" Foreground="{DynamicResource TextDim}" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" Margin="17,0,12,0"/>
+                        </DockPanel>
+                    </StackPanel>
+                    <DataGrid x:Name="StartupGrid" Grid.Row="1" AutoGenerateColumns="False"
+                              ContextMenuOpening="Grid_CtxOpening" PreviewMouseRightButtonDown="Grid_RightClick">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="Ad" Width="240" SortMemberPath="Name">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Image Source="{Binding Icon}" Width="18" Height="18" Margin="0,0,10,0"
+                                                   RenderOptions.BitmapScalingMode="HighQuality"/>
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource CellName}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Yayıncı" Binding="{Binding Publisher}" SortMemberPath="Publisher" Width="190"
+                                                ElementStyle="{StaticResource CellSec}"/>
+                            <DataGridTextColumn Header="Durum" Binding="{Binding StatusText}" SortMemberPath="StatusText" Width="125" MinWidth="110">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                        <Setter Property="VerticalAlignment" Value="Center"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource hGreen}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Enabled}" Value="False">
+                                                <Setter Property="Foreground" Value="{DynamicResource hRed}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="Başlangıç etkisi" Binding="{Binding ImpactText}" SortMemberPath="Impact" Width="130">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                        <Setter Property="VerticalAlignment" Value="Center"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource TextDim}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ImpactLevel}" Value="3">
+                                                <Setter Property="Foreground" Value="{DynamicResource hRed}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding ImpactLevel}" Value="2">
+                                                <Setter Property="Foreground" Value="{DynamicResource hAmber}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding ImpactLevel}" Value="1">
+                                                <Setter Property="Foreground" Value="{DynamicResource hGreen}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="Kaynak" Binding="{Binding SourceText}" SortMemberPath="Source" Width="200"
+                                                ElementStyle="{StaticResource CellBlue}"/>
+                            <DataGridTextColumn Header="Komut" Binding="{Binding Command}" SortMemberPath="Command" Width="*" MinWidth="150"
+                                                ElementStyle="{StaticResource CellFaint}"/>
+                        </DataGrid.Columns>
+                        <DataGrid.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Etkinleştir" Click="StartupEnable_Click"/>
+                                <MenuItem Header="Devre dışı bırak" Click="StartupDisable_Click"/>
+                                <Separator/>
+                                <MenuItem Header="Dosya konumunu aç" Click="StartupOpenLoc_Click"/>
+                                <MenuItem Header="Komutu kopyala" Click="StartupCopy_Click"/>
+                                <MenuItem Header="İnternette ara" Click="StartupWeb_Click"/>
+                                <Separator/>
+                                <MenuItem Header="Yenile" Click="StartupRefresh_Click"/>
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
+                    </DataGrid>
+                    <!-- Not tablonun ALTINDA ayrı satırda: satırların üstüne binmez -->
+                    <TextBlock Grid.Row="2" HorizontalAlignment="Right" Margin="0,8,4,0" TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextFaint}" FontSize="11"
+                               Text="Başlangıç etkisi tahminidir: çalışan işlemin toplam CPU ve disk kullanımına göre hesaplanır."/>
+                </Grid>
+
+                <!-- ========== KULLANICILAR ========== -->
+                <Grid x:Name="PageUsers" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <DockPanel Margin="0,0,0,16">
+                        <Border Width="5" Height="28" CornerRadius="3" Background="{DynamicResource cUser}" Margin="0,0,12,0" DockPanel.Dock="Left"/>
+                        <TextBlock Text="Kullanıcılar" Style="{StaticResource PageTitle}" DockPanel.Dock="Left" Margin="0,0,24,0"/>
+                        <CheckBox x:Name="UserSysChk" DockPanel.Dock="Right" Content="Windows hesaplarını ayrı ayrı göster" VerticalAlignment="Center"
+                                  Checked="UserSys_Changed" Unchecked="UserSys_Changed"
+                                  ToolTip="SYSTEM, LOCAL SERVICE, NETWORK SERVICE, DWM-x, UMFD-x gibi Windows'un kendi hesapları"/>
+                        <TextBlock Text="Oturum açmış kişiler ve Windows'un kendi hesapları" Foreground="{DynamicResource TextDim}" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" Margin="0,0,12,0"/>
+                    </DockPanel>
+                    <DataGrid x:Name="UserGrid" Grid.Row="1" AutoGenerateColumns="False"
+                              PreviewMouseRightButtonDown="Grid_RightClick" ContextMenuOpening="Grid_CtxOpening">
+                        <DataGrid.ContextMenu>
+                            <ContextMenu Opened="UserMenu_Opened">
+                                <MenuItem Header="İşlemlerini göster" Click="UserProcs_Click"/>
+                                <Separator/>
+                                <MenuItem x:Name="MiUserDisc" Header="Bağlantıyı kes" Click="UserDisconnect_Click"/>
+                                <MenuItem x:Name="MiUserOff" Header="Oturumu kapat" Click="UserLogoff_Click"/>
+                                <Separator/>
+                                <MenuItem Header="Kullanıcı hesaplarını yönet" Click="UserManage_Click"/>
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="Kullanıcı" Width="*" MinWidth="160" SortMemberPath="Name">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16"
+                                                       Foreground="{DynamicResource cUser}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" Style="{StaticResource CellName}"/>
+                                                <TextBlock Text="{Binding Desc}" FontSize="10.5" Foreground="{DynamicResource TextDim}"
+                                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Desc}"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="İşlem" Binding="{Binding Count}" SortMemberPath="Count" Width="80" ElementStyle="{StaticResource CellSec}"/>
+                            <DataGridTextColumn Header="CPU %" Binding="{Binding Cpu, StringFormat={}{0:0.0}}" SortMemberPath="Cpu" Width="85" ElementStyle="{StaticResource CellCyan}"/>
+                            <DataGridTextColumn Header="Bellek" Binding="{Binding MemText}" SortMemberPath="MemMb" Width="105" ElementStyle="{StaticResource CellBlue}"/>
+                            <DataGridTextColumn Header="Disk" Binding="{Binding DiskText}" SortMemberPath="DiskBps" Width="100" ElementStyle="{StaticResource CellSec}"/>
+                            <DataGridTextColumn Header="Ağ" Binding="{Binding NetText}" SortMemberPath="NetBps" Width="100" ElementStyle="{StaticResource CellSec}"/>
+                            <DataGridTextColumn Header="En çok CPU kullanan" Binding="{Binding Top}" SortMemberPath="Top" Width="190" ElementStyle="{StaticResource CellSec}"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+
+                <!-- ========== AĞ BAĞLANTILARI ========== -->
+                <Grid x:Name="PageNet" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <DockPanel Margin="0,0,0,12">
+                        <Border Width="5" Height="28" CornerRadius="3" Background="{DynamicResource cNet}" Margin="0,0,12,0" DockPanel.Dock="Left"/>
+                        <TextBlock Text="Ağ" Style="{StaticResource PageTitle}" DockPanel.Dock="Left" Margin="0,0,20,0"/>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <RadioButton x:Name="NetViewConns" GroupName="NetView" Tag="conns" Content="Bağlantılar" Style="{StaticResource SegBtn}" IsChecked="True" Checked="NetView_Checked"/>
+                            <RadioButton x:Name="NetViewTools" GroupName="NetView" Tag="tools" Content="Araçlar" Style="{StaticResource SegBtn}" Checked="NetView_Checked"/>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <DockPanel x:Name="NetCtl" Grid.Row="1" Margin="0,0,0,12">
+                        <Button DockPanel.Dock="Right" Content="Yenile" Style="{StaticResource AccentBtn}" Click="NetRefresh_Click"/>
+                        <CheckBox x:Name="AutoNet" Content="Otomatik yenile" DockPanel.Dock="Right" Margin="0,0,12,0" IsChecked="True"/>
+                        <CheckBox x:Name="OnlyEstab" Content="Sadece kurulu" DockPanel.Dock="Right" Margin="0,0,14,0"
+                                  Checked="NetRefresh_Click" Unchecked="NetRefresh_Click"/>
+                        <Grid Margin="0,0,14,0" MinWidth="120">
+                            <TextBox x:Name="NetSearch" TextChanged="NetSearch_Changed"/>
+                            <TextBlock x:Name="NetSearchHint" Text="İşlem, PID, adres veya port ara…" Foreground="{DynamicResource TextFaint}"
+                                       IsHitTestVisible="False" VerticalAlignment="Center" Margin="14,0,0,0" TextTrimming="CharacterEllipsis"/>
+                        </Grid>
+                    </DockPanel>
+
+                    <!-- Protokol süzgeci: tıkla = yalnızca seçilenleri göster, tekrar tıkla = süzgeci kaldır -->
+                    <WrapPanel x:Name="NetProtoBar" Grid.Row="2" Margin="2,0,0,10">
+                        <TextBlock Text="Protokol süzgeci:" Foreground="{DynamicResource TextDim}" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                        <ToggleButton x:Name="TgTcp" Tag="TCP" Content="TCP" Style="{StaticResource ProtoTog}" BorderBrush="{DynamicResource pTcp}" Foreground="{DynamicResource pTcp}" Click="ProtoFilter_Click"/>
+                        <ToggleButton x:Name="TgUdp" Tag="UDP" Content="UDP" Style="{StaticResource ProtoTog}" BorderBrush="{DynamicResource pUdp}" Foreground="{DynamicResource pUdp}" Click="ProtoFilter_Click"/>
+                        <ToggleButton x:Name="TgTcp6" Tag="TCPv6" Content="TCPv6" Style="{StaticResource ProtoTog}" BorderBrush="{DynamicResource pTcp6}" Foreground="{DynamicResource pTcp6}" Click="ProtoFilter_Click"/>
+                        <ToggleButton x:Name="TgUdp6" Tag="UDPv6" Content="UDPv6" Style="{StaticResource ProtoTog}" BorderBrush="{DynamicResource pUdp6}" Foreground="{DynamicResource pUdp6}" Click="ProtoFilter_Click"/>
+                        <TextBlock x:Name="ProtoHint" Foreground="{DynamicResource TextFaint}" VerticalAlignment="Center" Margin="4,0,0,0" FontSize="12"/>
+                    </WrapPanel>
+
+                    <!-- Ağ araçları: solda araç listesi, sağda yalnızca seçilen aracın adımları, açıklaması ve sonucu -->
+                    <Grid x:Name="NetToolsPanel" Grid.Row="2" Grid.RowSpan="2" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="250"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource Card}" Padding="8" Margin="0,0,6,0">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel x:Name="ToolList"/>
+                            </ScrollViewer>
+                        </Border>
+                        <Grid Grid.Column="1">
+                            <Grid.RowDefinitions>
+                                <!-- Oranlı satırlar: üst kart küçük pencerede kendi içinde kayar, düğmeler asla dışarıda kalmaz -->
+                                <RowDefinition Height="1.25*" MinHeight="170"/>
+                                <RowDefinition Height="*" MinHeight="120"/>
+                            </Grid.RowDefinitions>
+                            <Border Style="{StaticResource Card}" Padding="18,14" Margin="6,0,0,6">
+                                <DockPanel>
+                                    <!-- Çalıştır / Durdur hep görünür; açıklama ve girdiler gerekirse kayar -->
+                                    <WrapPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                                        <Button x:Name="ToolRunBtn" Content="▶  Çalıştır" Style="{StaticResource AccentBtn}" Click="ToolRun_Click" Padding="18,7" Margin="0,0,8,6"/>
+                                        <Button Content="■  Durdur" Style="{StaticResource DangerBtn}" Click="ToolStop_Click" Padding="12,7" Margin="0,0,8,6"/>
+                                        <Button Content="Temizle" Click="ToolClear_Click" Padding="12,7" Margin="0,0,8,6"/>
+                                        <Button Content="Sonucu kopyala" Click="ToolCopy_Click" Padding="12,7" Margin="0,0,8,6"/>
+                                    </WrapPanel>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel>
+                                        <TextBlock x:Name="ToolTitle" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextStrong}" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="ToolDesc" Foreground="{DynamicResource Text2}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                        <Border CornerRadius="8" Background="{DynamicResource AccentSoft}" Padding="12,8" Margin="0,10,0,2">
+                                            <TextBlock x:Name="ToolHelp" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Text}"/>
+                                        </Border>
+                                        <!-- Aynı işin Komut İstemi / Terminal karşılığı -->
+                                        <Border CornerRadius="8" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Padding="12,7" Margin="0,8,0,2">
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Content="Kopyala" Padding="8,3" Margin="8,0,0,0" Click="TermCopy_Click" VerticalAlignment="Center"/>
+                                                <StackPanel>
+                                                    <TextBlock Text="Komut İstemi'ndeki karşılığı" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextDim}"/>
+                                                    <TextBlock x:Name="ToolTerm" FontFamily="Consolas" FontSize="13" Foreground="{DynamicResource TextStrong}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+
+                                        <StackPanel x:Name="InMode" Visibility="Collapsed">
+                                            <TextBlock x:Name="InModeLabel" Text="Ne yapılsın?" Foreground="{DynamicResource TextDim}" FontSize="11.5" FontWeight="SemiBold" Margin="2,10,0,4"/>
+                                            <WrapPanel x:Name="ToolModes"/>
+                                        </StackPanel>
+                                        <StackPanel x:Name="InHost" Visibility="Collapsed">
+                                            <TextBlock Text="Hedef: alan adı veya IP adresi" Foreground="{DynamicResource TextDim}" FontSize="11.5" FontWeight="SemiBold" Margin="2,10,0,4"/>
+                                            <WrapPanel>
+                                                <TextBox x:Name="ToolHost" Text="google.com" Width="240" Margin="0,0,8,6" KeyDown="ToolHost_KeyDown"/>
+                                                <Button Content="google.com" Tag="google.com" Click="HostPick_Click" Padding="8,4" Margin="0,0,6,6"/>
+                                                <Button Content="1.1.1.1" Tag="1.1.1.1" Click="HostPick_Click" Padding="8,4" Margin="0,0,6,6"/>
+                                                <Button Content="Modemim" Tag="gateway" Click="HostPick_Click" Padding="8,4" Margin="0,0,6,6" ToolTip="Varsayılan ağ geçidi (modem / yönlendirici)"/>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                        <StackPanel x:Name="InPort" Visibility="Collapsed">
+                                            <TextBlock Text="Port numarası" Foreground="{DynamicResource TextDim}" FontSize="11.5" FontWeight="SemiBold" Margin="2,10,0,4"/>
+                                            <WrapPanel>
+                                                <TextBox x:Name="ToolPort" Width="90" Text="443" Margin="0,0,8,6"/>
+                                                <Button Content="443  HTTPS" Tag="443" Click="PortPick_Click" Padding="8,4" Margin="0,0,6,6"/>
+                                                <Button Content="80  HTTP" Tag="80" Click="PortPick_Click" Padding="8,4" Margin="0,0,6,6"/>
+                                                <Button Content="3389  Uzak masaüstü" Tag="3389" Click="PortPick_Click" Padding="8,4" Margin="0,0,6,6"/>
+                                                <Button Content="22  SSH" Tag="22" Click="PortPick_Click" Padding="8,4" Margin="0,0,6,6"/>
+                                                <Button Content="25565  Minecraft" Tag="25565" Click="PortPick_Click" Padding="8,4" Margin="0,0,6,6"/>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                        <StackPanel x:Name="InRec" Visibility="Collapsed">
+                                            <TextBlock Text="Ne sorgulansın?" Foreground="{DynamicResource TextDim}" FontSize="11.5" FontWeight="SemiBold" Margin="2,10,0,4"/>
+                                            <WrapPanel>
+                                                <RadioButton GroupName="DnsRec" Tag="A" Content="IPv4 adresi (A)" Style="{StaticResource SegSmall}" IsChecked="True" Checked="DnsRec_Checked"/>
+                                                <RadioButton GroupName="DnsRec" Tag="AAAA" Content="IPv6 adresi (AAAA)" Style="{StaticResource SegSmall}" Checked="DnsRec_Checked"/>
+                                                <RadioButton GroupName="DnsRec" Tag="MX" Content="E-posta sunucusu (MX)" Style="{StaticResource SegSmall}" Checked="DnsRec_Checked"/>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                        <StackPanel x:Name="InDns" Visibility="Collapsed">
+                                            <TextBlock Text="Hangi DNS sunucusuna sorulsun? (boş = bilgisayarın kendi ayarı)" Foreground="{DynamicResource TextDim}" FontSize="11.5" FontWeight="SemiBold" Margin="2,10,0,4" TextWrapping="Wrap"/>
+                                            <WrapPanel>
+                                                <TextBox x:Name="ToolDns" Width="150" Margin="0,0,8,6"/>
+                                                <Button Content="Varsayılan" Tag="" Click="DnsPick_Click" Padding="8,4" Margin="0,0,6,6"/>
+                                                <Button Content="Cloudflare" Tag="1.1.1.1" Click="DnsPick_Click" Padding="8,4" Margin="0,0,6,6"/>
+                                                <Button Content="Google" Tag="8.8.8.8" Click="DnsPick_Click" Padding="8,4" Margin="0,0,6,6"/>
+                                                <Button Content="Quad9" Tag="9.9.9.9" Click="DnsPick_Click" Padding="8,4" Margin="0,0,6,6"/>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                        <StackPanel x:Name="InCount" Visibility="Collapsed">
+                                            <TextBlock Text="Kaç kez denensin?" Foreground="{DynamicResource TextDim}" FontSize="11.5" FontWeight="SemiBold" Margin="2,10,0,4"/>
+                                            <WrapPanel>
+                                                <RadioButton GroupName="PingN" Tag="4" Content="4 kez" Style="{StaticResource SegSmall}" IsChecked="True" Checked="PingN_Checked"/>
+                                                <RadioButton GroupName="PingN" Tag="10" Content="10 kez" Style="{StaticResource SegSmall}" Checked="PingN_Checked"/>
+                                                <RadioButton GroupName="PingN" Tag="30" Content="30 kez" Style="{StaticResource SegSmall}" Checked="PingN_Checked"/>
+                                                <RadioButton GroupName="PingN" Tag="0" Content="Durdurana kadar" Style="{StaticResource SegSmall}" Checked="PingN_Checked"/>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                        <CheckBox x:Name="ToolNoResolve" Content="Yönlendirici adlarını çözümleme (çok daha hızlı biter)" Margin="2,10,0,0" Visibility="Collapsed"/>
+
+                                    </StackPanel>
+                                </ScrollViewer>
+                                </DockPanel>
+                            </Border>
+                            <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="6,0,0,0">
+                                <DockPanel>
+                                    <Border x:Name="ToolSummaryBox" DockPanel.Dock="Top" Visibility="Collapsed" Margin="12,12,12,0" Padding="12,8"
+                                            CornerRadius="8" Background="{DynamicResource AccentSoft}">
+                                        <TextBlock x:Name="ToolSummary" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource TextStrong}"/>
+                                    </Border>
+                                    <TextBox x:Name="ToolOut" IsReadOnly="True" FontFamily="Consolas" FontSize="12.5" BorderThickness="0" Background="Transparent"
+                                             Padding="14,10" TextWrapping="NoWrap" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" AcceptsReturn="True"/>
+                                </DockPanel>
+                            </Border>
+                        </Grid>
+                    </Grid>
+
+                    <DataGrid x:Name="NetGrid" Grid.Row="3" AutoGenerateColumns="False"
+                              ContextMenuOpening="Grid_CtxOpening" PreviewMouseRightButtonDown="Grid_RightClick">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Proto}" Value="TCP">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource pTcp}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Proto}" Value="UDP">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource pUdp}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Proto}" Value="TCPv6">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource pTcp6}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Proto}" Value="UDPv6">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource pUdp6}"/>
+                                    </DataTrigger>
+                                    <MultiTrigger>
+                                        <MultiTrigger.Conditions>
+                                            <Condition Property="IsMouseOver" Value="True"/>
+                                            <Condition Property="local:Fx.RowHover" Value="True"/>
+                                        </MultiTrigger.Conditions>
+                                        <Setter Property="Background" Value="{DynamicResource RowHover}"/>
+                                    </MultiTrigger>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.RowStyle>
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="İşlem" Width="210" SortMemberPath="Proc">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Image Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,9,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding Proc}" Style="{StaticResource CellName}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="PID" Binding="{Binding Pid}" SortMemberPath="Pid" Width="70"
+                                                ElementStyle="{StaticResource CellDim}"/>
+                            <DataGridTemplateColumn Header="Protokol" Width="95" SortMemberPath="Proto">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Border x:Name="pb" BorderThickness="1" CornerRadius="7" Padding="9,1" HorizontalAlignment="Left"
+                                                VerticalAlignment="Center" BorderBrush="{DynamicResource TextDim}">
+                                            <TextBlock x:Name="pt" Text="{Binding Proto}" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextDim}"/>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Proto}" Value="TCP">
+                                                <Setter TargetName="pb" Property="BorderBrush" Value="{DynamicResource pTcp}"/>
+                                                <Setter TargetName="pt" Property="Foreground" Value="{DynamicResource pTcp}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Proto}" Value="UDP">
+                                                <Setter TargetName="pb" Property="BorderBrush" Value="{DynamicResource pUdp}"/>
+                                                <Setter TargetName="pt" Property="Foreground" Value="{DynamicResource pUdp}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Proto}" Value="TCPv6">
+                                                <Setter TargetName="pb" Property="BorderBrush" Value="{DynamicResource pTcp6}"/>
+                                                <Setter TargetName="pt" Property="Foreground" Value="{DynamicResource pTcp6}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Proto}" Value="UDPv6">
+                                                <Setter TargetName="pb" Property="BorderBrush" Value="{DynamicResource pUdp6}"/>
+                                                <Setter TargetName="pt" Property="Foreground" Value="{DynamicResource pUdp6}"/>
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Yerel adres" Binding="{Binding Local}" SortMemberPath="Local" Width="185"
+                                                ElementStyle="{StaticResource CellSec}"/>
+                            <DataGridTextColumn Header="Uzak adres" Binding="{Binding Remote}" SortMemberPath="Remote" Width="215"
+                                                ElementStyle="{StaticResource CellCyan}"/>
+                            <DataGridTextColumn Header="Durum" Binding="{Binding State}" SortMemberPath="State" Width="*" MinWidth="110">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="VerticalAlignment" Value="Center"/>
+                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource TextDim}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding State}" Value="ESTABLISHED">
+                                                <Setter Property="Foreground" Value="{DynamicResource hGreen}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding State}" Value="LISTENING">
+                                                <Setter Property="Foreground" Value="{DynamicResource vThread}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding State}" Value="TIME_WAIT">
+                                                <Setter Property="Foreground" Value="{DynamicResource hAmber}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding State}" Value="CLOSE_WAIT">
+                                                <Setter Property="Foreground" Value="{DynamicResource hRed}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding State}" Value="SYN_SENT">
+                                                <Setter Property="Foreground" Value="{DynamicResource vHandle}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                        </DataGrid.Columns>
+                        <DataGrid.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="İşleme git" Click="NetGoProc_Click"/>
+                                <MenuItem Header="İşlemi sonlandır" Click="NetKill_Click"/>
+                                <MenuItem Header="Bağlantıyı kes (yönetici gerekir)" Click="NetClose_Click"/>
+                                <Separator/>
+                                <MenuItem Header="Dosya konumunu aç" Click="NetOpenLoc_Click"/>
+                                <MenuItem Header="Yerel adresi kopyala" Click="NetCopyLocal_Click"/>
+                                <MenuItem Header="Uzak adresi kopyala" Click="NetCopyRemote_Click"/>
+                                <MenuItem Header="Uzak adresi internette ara" Click="NetWeb_Click"/>
+                                <Separator/>
+                                <MenuItem Header="Yenile" Click="NetRefresh_Click"/>
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
+                    </DataGrid>
+                </Grid>
+
+                <!-- ========== HİZMETLER ========== -->
+                <Grid x:Name="PageServices" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <StackPanel Margin="0,0,0,14">
+                        <DockPanel Margin="0,0,0,10">
+                            <Border Width="5" Height="28" CornerRadius="3" Background="{DynamicResource cSvc}" Margin="0,0,12,0" DockPanel.Dock="Left"/>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="Sütunlar ▾" Click="GridCols_Click" Tag="ServiceGrid" Margin="0,0,8,0"/>
+                                <Button Content="Başlat" Style="{StaticResource GreenBtn}" Click="SvcStart_Click" Margin="0,0,8,0"
+                                        IsEnabled="{Binding SelectedItem.CanStart, ElementName=ServiceGrid, FallbackValue=False, TargetNullValue=False}"/>
+                                <Button Content="Durdur" Style="{StaticResource DangerBtn}" Click="SvcStop_Click" Margin="0,0,8,0"
+                                        IsEnabled="{Binding SelectedItem.CanStop, ElementName=ServiceGrid, FallbackValue=False, TargetNullValue=False}"/>
+                                <Button Content="Yeniden başlat" Click="SvcRestart_Click" Margin="0,0,8,0"
+                                        IsEnabled="{Binding SelectedItem.CanRestart, ElementName=ServiceGrid, FallbackValue=False, TargetNullValue=False}"/>
+                                <Button Content="Yenile" Click="SvcRefresh_Click"/>
+                            </StackPanel>
+                            <TextBlock Text="Hizmetler" Style="{StaticResource PageTitle}" TextTrimming="CharacterEllipsis" Margin="0,0,16,0"/>
+                        </DockPanel>
+                        <Grid>
+                            <TextBox x:Name="SvcSearch" TextChanged="SvcSearch_Changed"/>
+                            <TextBlock x:Name="SvcSearchHint" Text="Hizmet adı, açıklama veya PID ara…  (işlemler için yönetici izni gerekebilir)" Foreground="{DynamicResource TextFaint}"
+                                       IsHitTestVisible="False" VerticalAlignment="Center" Margin="14,0,0,0" TextTrimming="CharacterEllipsis"/>
+                        </Grid>
+                        <!-- Yalnızca İngilizce kipte ve Windows'un İngilizce dil kaynağı yoksa görünür (kod: UpdateSvcLangNote) -->
+                        <Border x:Name="SvcLangNote" Visibility="Collapsed" Margin="0,10,0,0" Padding="12,8" CornerRadius="9" Background="{DynamicResource AccentSoft}">
+                            <TextBlock Text="Hizmet adları ve açıklamaları Windows'un kendi dilinde gelir. Bu bilgisayarda Windows'un İngilizce dil paketi kurulu olmadığı için İngilizceleri okunamadı."
+                                       TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Text}"/>
+                        </Border>
+                    </StackPanel>
+                    <!-- Bir hizmete tıklayınca altında tüm ayrıntılar açılır; aynı satıra yeniden tıklayınca kapanır -->
+                    <DataGrid x:Name="ServiceGrid" Grid.Row="1" AutoGenerateColumns="False" RowDetailsVisibilityMode="VisibleWhenSelected"
+                              SizeChanged="ServiceGrid_SizeChanged"
+                              SelectionChanged="Svc_SelChanged" PreviewMouseLeftButtonDown="Svc_MouseDown"
+                              ContextMenuOpening="Grid_CtxOpening" PreviewMouseRightButtonDown="Grid_RightClick">
+                        <DataGrid.RowDetailsTemplate>
+                            <DataTemplate>
+                                <!-- Genişlik tablonun görünen alanına eşit: uzun açıklama ve komutlar alt satıra kayar, sayfa yana kaymaz -->
+                                <Border x:Name="sdt" Background="{DynamicResource DetailBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1"
+                                        Width="{DynamicResource SvcDetailsWidth}" HorizontalAlignment="Left" ClipToBounds="True"
+                                        Padding="34,12,16,14" Loaded="SvcDetails_Loaded" IsVisibleChanged="SvcDetails_VisibleChanged">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding DisplayName}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextStrong}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding DescText}" TextWrapping="Wrap" Foreground="{DynamicResource Text2}" Margin="0,4,0,12"/>
+                                        <WrapPanel>
+                                            <StackPanel Width="210" Margin="0,0,14,10">
+                                                <TextBlock Text="{local:Tr Hizmet adı}" Style="{StaticResource DetLabel}"/>
+                                                <TextBlock Text="{Binding Name}" Style="{StaticResource DetValue}" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                            <StackPanel Width="210" Margin="0,0,14,10">
+                                                <TextBlock Text="{local:Tr Durum}" Style="{StaticResource DetLabel}"/>
+                                                <TextBlock Text="{Binding StatusText}" Style="{StaticResource DetValue}"/>
+                                            </StackPanel>
+                                            <StackPanel Width="210" Margin="0,0,14,10">
+                                                <TextBlock Text="{local:Tr Başlangıç türü}" Style="{StaticResource DetLabel}"/>
+                                                <TextBlock Text="{Binding StartTypeText}" Style="{StaticResource DetValue}"/>
+                                            </StackPanel>
+                                            <StackPanel Width="210" Margin="0,0,14,10">
+                                                <TextBlock Text="{local:Tr PID / işlem}" Style="{StaticResource DetLabel}"/>
+                                                <TextBlock Text="{Binding PidInfo}" Style="{StaticResource DetValue}" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                            <StackPanel Width="210" Margin="0,0,14,10">
+                                                <TextBlock Text="{local:Tr Çalıştığı hesap}" Style="{StaticResource DetLabel}"/>
+                                                <TextBlock Text="{Binding Account}" Style="{StaticResource DetValue}" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                            <StackPanel Width="210" Margin="0,0,14,10">
+                                                <TextBlock Text="{local:Tr Hizmet türü}" Style="{StaticResource DetLabel}"/>
+                                                <TextBlock Text="{Binding SvcType}" Style="{StaticResource DetValue}" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                        </WrapPanel>
+                                        <TextBlock Text="{local:Tr Çalıştırılan komut}" Style="{StaticResource DetLabel}" Margin="0,2,0,0"/>
+                                        <TextBox Text="{Binding CmdLine, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent"
+                                                 Padding="0" Margin="0,2,0,10" FontFamily="Consolas" Foreground="{DynamicResource Text}"/>
+                                        <TextBlock Text="{local:Tr Çalışmak için gerekenler}" Style="{StaticResource DetLabel}"/>
+                                        <TextBlock Text="{Binding DependsOn}" Style="{StaticResource DetValue}" TextWrapping="Wrap" Margin="0,2,0,10"/>
+                                        <TextBlock Text="{local:Tr Bu hizmete bağlı olanlar}" Style="{StaticResource DetLabel}"/>
+                                        <TextBlock Text="{Binding Dependents}" Style="{StaticResource DetValue}" TextWrapping="Wrap" Margin="0,2,0,12"/>
+                                        <WrapPanel>
+                                            <Button Content="{local:Tr Başlat}" Style="{StaticResource GreenBtn}" Padding="12,6" Margin="0,0,8,6" Click="SvcStart_Click" IsEnabled="{Binding CanStart, Mode=OneWay}"/>
+                                            <Button Content="{local:Tr Durdur}" Style="{StaticResource DangerBtn}" Padding="12,6" Margin="0,0,8,6" Click="SvcStop_Click" IsEnabled="{Binding CanStop, Mode=OneWay}"/>
+                                            <Button Content="{local:Tr Yeniden Başlat}" Padding="12,6" Margin="0,0,8,6" Click="SvcRestart_Click" IsEnabled="{Binding CanRestart, Mode=OneWay}"/>
+                                            <Button Content="{local:Tr İşleme Git}" Padding="12,6" Margin="0,0,8,6" Click="GoSvcProc_Click"/>
+                                            <Button Content="{local:Tr Dosya Konumu}" Padding="12,6" Margin="0,0,8,6" Click="SvcOpenLoc_Click"/>
+                                            <Button Content="{local:Tr Komutu Kopyala}" Padding="12,6" Margin="0,0,8,6" Click="SvcCopyCmd_Click"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </DataGrid.RowDetailsTemplate>
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="Ad" Width="220" SortMemberPath="Name">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Image Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,9,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource CellName}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="PID" Binding="{Binding PidText}" SortMemberPath="Pid" Width="70"
+                                                ElementStyle="{StaticResource CellDim}"/>
+                            <DataGridTextColumn Header="Görünen ad" Binding="{Binding DisplayName}" SortMemberPath="DisplayName" Width="250"
+                                                ElementStyle="{StaticResource CellUser}"/>
+                            <DataGridTextColumn Header="Durum" Binding="{Binding StatusText}" SortMemberPath="Status" Width="125" MinWidth="110">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                        <Setter Property="VerticalAlignment" Value="Center"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource TextDim}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource hGreen}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="Başlangıç türü" Binding="{Binding StartTypeText}" SortMemberPath="StartType" Width="130"
+                                                ElementStyle="{StaticResource CellPrio}"/>
+                            <DataGridTextColumn Header="Açıklama" Binding="{Binding Desc}" SortMemberPath="Desc" Width="320" MinWidth="150"
+                                                ElementStyle="{StaticResource CellFaint}"/>
+                        </DataGrid.Columns>
+                        <DataGrid.ContextMenu>
+                            <ContextMenu Opened="SvcMenu_Opened">
+                                <MenuItem x:Name="SvcMiStart" Header="Başlat" Click="SvcStart_Click"/>
+                                <MenuItem x:Name="SvcMiStop" Header="Durdur" Click="SvcStop_Click"/>
+                                <MenuItem x:Name="SvcMiRestart" Header="Yeniden başlat" Click="SvcRestart_Click"/>
+                                <Separator/>
+                                <MenuItem Header="Başlangıç türü">
+                                    <MenuItem x:Name="StAuto" Header="Otomatik" Tag="auto" Click="SvcStartType_Click"/>
+                                    <MenuItem x:Name="StManual" Header="Elle" Tag="demand" Click="SvcStartType_Click"/>
+                                    <MenuItem x:Name="StDisabled" Header="Devre dışı" Tag="disabled" Click="SvcStartType_Click"/>
+                                </MenuItem>
+                                <Separator/>
+                                <MenuItem Header="İşleme git" Click="GoSvcProc_Click"/>
+                                <MenuItem Header="Dosya konumunu aç" Click="SvcOpenLoc_Click"/>
+                                <MenuItem Header="Hizmetler konsolunu aç (services.msc)" Click="SvcConsole_Click"/>
+                                <MenuItem Header="Adı kopyala" Click="SvcCopyName_Click"/>
+                                <MenuItem Header="Görünen adı kopyala" Click="SvcCopyDisplay_Click"/>
+                                <MenuItem Header="İnternette ara" Click="SvcWeb_Click"/>
+                                <Separator/>
+                                <MenuItem Header="Yenile" Click="SvcRefresh_Click"/>
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
+                    </DataGrid>
+                </Grid>
+
+                <!-- ========== AYARLAR ========== -->
+                <Grid x:Name="PageSettings" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <DockPanel Margin="0,0,0,12">
+                        <Border Width="5" Height="28" CornerRadius="3" Background="{DynamicResource cSet}" Margin="0,0,12,0"/>
+                        <TextBlock Text="Ayarlar" Style="{StaticResource PageTitle}"/>
+                        <Button DockPanel.Dock="Right" HorizontalAlignment="Right" Content="Varsayılanlara dön" Click="ResetSettings_Click"/>
+                    </DockPanel>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <StackPanel MaxWidth="820" HorizontalAlignment="Left">
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="YÖNETİCİ İZNİ" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource HeaderFg}"/>
+                                    <TextBlock x:Name="AdminInfo" Foreground="{DynamicResource TextDim}" Margin="0,4,0,14" TextWrapping="Wrap"/>
+                                    <Button x:Name="AdminBtn" Content="Yönetici olarak yeniden başlat" Style="{StaticResource AccentBtn}"
+                                            HorizontalAlignment="Left" Margin="0" Click="RunAdmin_Click"/>
+                                    <CheckBox x:Name="OptAlwaysAdmin" Tag="alwaysadmin" Margin="0,14,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"
+                                              Content="Nabız'ı her zaman yönetici olarak başlat (yalnızca ilk seferde Windows onay sorar, sonra doğrudan açılır)"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="DİL" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource HeaderFg}"/>
+                                    <TextBlock Text="Arayüz dilini seç. Değişiklik hemen uygulanır."
+                                               Foreground="{DynamicResource TextDim}" Margin="0,4,0,14" TextWrapping="Wrap"/>
+                                    <WrapPanel>
+                                        <RadioButton x:Name="LangTr" GroupName="Lang" Tag="tr" Content="Türkçe" Style="{StaticResource SegBtn}" Checked="Lang_Checked"/>
+                                        <RadioButton x:Name="LangEn" GroupName="Lang" Tag="en" Content="English" Style="{StaticResource SegBtn}" Checked="Lang_Checked"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="TEMA" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource HeaderFg}"/>
+                                    <TextBlock Text="Uygulamanın görünümünü seç. Yazı renkleri temaya göre otomatik düzenlenir."
+                                               Foreground="{DynamicResource TextDim}" Margin="0,4,0,14" TextWrapping="Wrap"/>
+                                    <WrapPanel>
+                                        <RadioButton x:Name="ThDark" GroupName="Theme" Tag="dark" Content="☾  Koyu" Style="{StaticResource SegBtn}" Checked="Theme_Checked"/>
+                                        <RadioButton x:Name="ThLight" GroupName="Theme" Tag="light" Content="☀  Açık" Style="{StaticResource SegBtn}" Checked="Theme_Checked"/>
+                                        <RadioButton x:Name="ThSystem" GroupName="Theme" Tag="system" Content="⚙  Sistemle aynı" Style="{StaticResource SegBtn}" Checked="Theme_Checked"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="VURGU RENGİ" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource HeaderFg}"/>
+                                    <TextBlock Text="Seçili öğe, düğme ve vurgular bu renkte olur."
+                                               Foreground="{DynamicResource TextDim}" Margin="0,4,0,14" TextWrapping="Wrap"/>
+                                    <WrapPanel x:Name="AccentPanel"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="ARAYÜZ" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource HeaderFg}"/>
+
+                                    <TextBlock Text="Arayüz boyutu" Foreground="{DynamicResource Text2}" Margin="0,12,0,8"/>
+                                    <WrapPanel>
+                                        <RadioButton x:Name="Sc90" GroupName="Sc" Tag="90" Content="%90" Style="{StaticResource SegBtn}" Checked="Scale_Checked"/>
+                                        <RadioButton x:Name="Sc100" GroupName="Sc" Tag="100" Content="%100" Style="{StaticResource SegBtn}" Checked="Scale_Checked"/>
+                                        <RadioButton x:Name="Sc110" GroupName="Sc" Tag="110" Content="%110" Style="{StaticResource SegBtn}" Checked="Scale_Checked"/>
+                                        <RadioButton x:Name="Sc125" GroupName="Sc" Tag="125" Content="%125" Style="{StaticResource SegBtn}" Checked="Scale_Checked"/>
+                                        <RadioButton x:Name="Sc150" GroupName="Sc" Tag="150" Content="%150" Style="{StaticResource SegBtn}" Checked="Scale_Checked"/>
+                                    </WrapPanel>
+
+                                    <TextBlock Text="Yazı boyutu" Foreground="{DynamicResource Text2}" Margin="0,16,0,8"/>
+                                    <WrapPanel>
+                                        <RadioButton x:Name="Fs11" GroupName="Fs" Tag="11" Content="Küçük" Style="{StaticResource SegBtn}" Checked="FontSize_Checked"/>
+                                        <RadioButton x:Name="Fs12" GroupName="Fs" Tag="12" Content="Normal" Style="{StaticResource SegBtn}" Checked="FontSize_Checked"/>
+                                        <RadioButton x:Name="Fs13" GroupName="Fs" Tag="13" Content="Büyük" Style="{StaticResource SegBtn}" Checked="FontSize_Checked"/>
+                                        <RadioButton x:Name="Fs14" GroupName="Fs" Tag="14" Content="Çok büyük" Style="{StaticResource SegBtn}" Checked="FontSize_Checked"/>
+                                    </WrapPanel>
+
+                                    <TextBlock Text="Tablo satır yüksekliği" Foreground="{DynamicResource Text2}" Margin="0,16,0,8"/>
+                                    <WrapPanel>
+                                        <RadioButton x:Name="DnCompact" GroupName="Dn" Tag="compact" Content="Sıkı" Style="{StaticResource SegBtn}" Checked="Density_Checked"/>
+                                        <RadioButton x:Name="DnNormal" GroupName="Dn" Tag="normal" Content="Normal" Style="{StaticResource SegBtn}" Checked="Density_Checked"/>
+                                        <RadioButton x:Name="DnComfy" GroupName="Dn" Tag="comfy" Content="Rahat" Style="{StaticResource SegBtn}" Checked="Density_Checked"/>
+                                    </WrapPanel>
+
+                                    <TextBlock Text="Animasyonlar" Foreground="{DynamicResource Text2}" Margin="0,16,0,8"/>
+                                    <WrapPanel>
+                                        <RadioButton x:Name="An0" GroupName="An" Tag="0" Content="Kapalı" Style="{StaticResource SegBtn}" Checked="Anim_Checked"/>
+                                        <RadioButton x:Name="An1" GroupName="An" Tag="1" Content="Az" Style="{StaticResource SegBtn}" Checked="Anim_Checked"/>
+                                        <RadioButton x:Name="An2" GroupName="An" Tag="2" Content="Bol" Style="{StaticResource SegBtn}" Checked="Anim_Checked"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="GÖRÜNÜM" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource HeaderFg}"/>
+                                    <CheckBox x:Name="OptChips" Tag="chips" Content="İşlemler sayfasında özet kutucuklarını göster" Margin="0,14,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptFill" Tag="fill" Content="Grafiklerin altını renkle doldur" Margin="0,10,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptTree" Tag="tree" Content="İşlemleri açılışta ağaç görünümüyle aç" Margin="0,10,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <TextBlock Text="Grafik süresi" Foreground="{DynamicResource Text2}" Margin="0,16,0,8"/>
+                                    <WrapPanel>
+                                        <RadioButton x:Name="Cs60" GroupName="Cs" Tag="60" Content="1 dakika" Style="{StaticResource SegBtn}" Checked="ChartSpan_Checked"/>
+                                        <RadioButton x:Name="Cs120" GroupName="Cs" Tag="120" Content="2 dakika" Style="{StaticResource SegBtn}" Checked="ChartSpan_Checked"/>
+                                        <RadioButton x:Name="Cs300" GroupName="Cs" Tag="300" Content="5 dakika" Style="{StaticResource SegBtn}" Checked="ChartSpan_Checked"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="YENİLEME HIZI" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource HeaderFg}"/>
+                                    <TextBlock Text="Daha hızlı yenileme daha akıcıdır ama biraz daha fazla işlemci kullanır."
+                                               Foreground="{DynamicResource TextDim}" Margin="0,4,0,14" TextWrapping="Wrap"/>
+                                    <WrapPanel>
+                                        <RadioButton x:Name="Iv500" GroupName="Iv" Tag="500" Content="0,5 sn" Style="{StaticResource SegBtn}" Checked="Interval_Checked"/>
+                                        <RadioButton x:Name="Iv1000" GroupName="Iv" Tag="1000" Content="1 sn" Style="{StaticResource SegBtn}" Checked="Interval_Checked"/>
+                                        <RadioButton x:Name="Iv2000" GroupName="Iv" Tag="2000" Content="2 sn" Style="{StaticResource SegBtn}" Checked="Interval_Checked"/>
+                                        <RadioButton x:Name="Iv5000" GroupName="Iv" Tag="5000" Content="5 sn" Style="{StaticResource SegBtn}" Checked="Interval_Checked"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                                                        <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="DÜZEN" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource HeaderFg}"/>
+                                    <TextBlock Text="Yan menü" Foreground="{DynamicResource Text2}" Margin="0,12,0,8"/>
+                                    <WrapPanel>
+                                        <RadioButton x:Name="SbAuto" GroupName="Sb" Tag="auto" Content="Otomatik" Style="{StaticResource SegBtn}" Checked="Layout_Checked"/>
+                                        <RadioButton x:Name="SbWide" GroupName="Sb" Tag="wide" Content="Geniş" Style="{StaticResource SegBtn}" Checked="Layout_Checked"/>
+                                        <RadioButton x:Name="SbNarrow" GroupName="Sb" Tag="narrow" Content="Dar" Style="{StaticResource SegBtn}" Checked="Layout_Checked"/>
+                                    </WrapPanel>
+                                    <TextBlock Text="Köşe yuvarlaklığı" Foreground="{DynamicResource Text2}" Margin="0,12,0,8"/>
+                                    <WrapPanel>
+                                        <RadioButton x:Name="RdSharp" GroupName="Rd" Tag="sharp" Content="Keskin" Style="{StaticResource SegBtn}" Checked="Layout_Checked"/>
+                                        <RadioButton x:Name="RdNormal" GroupName="Rd" Tag="normal" Content="Normal" Style="{StaticResource SegBtn}" Checked="Layout_Checked"/>
+                                        <RadioButton x:Name="RdRound" GroupName="Rd" Tag="round" Content="Yuvarlak" Style="{StaticResource SegBtn}" Checked="Layout_Checked"/>
+                                    </WrapPanel>
+                                    <TextBlock Text="Yazı tipi" Foreground="{DynamicResource Text2}" Margin="0,12,0,8"/>
+                                    <WrapPanel>
+                                        <RadioButton x:Name="FfVar" GroupName="Ff" Tag="variable" Content="Segoe UI Variable" Style="{StaticResource SegBtn}" Checked="Layout_Checked"/>
+                                        <RadioButton x:Name="FfSeg" GroupName="Ff" Tag="segoe" Content="Segoe UI" Style="{StaticResource SegBtn}" Checked="Layout_Checked"/>
+                                        <RadioButton x:Name="FfCons" GroupName="Ff" Tag="consolas" Content="Consolas" Style="{StaticResource SegBtn}" Checked="Layout_Checked"/>
+                                    </WrapPanel>
+                                    <TextBlock Text="Ayrıntı tablolarındaki satır sayısı" Foreground="{DynamicResource Text2}" Margin="0,12,0,8"/>
+                                    <WrapPanel>
+                                        <RadioButton x:Name="Tn5" GroupName="Tn" Tag="5" Content="5" Style="{StaticResource SegBtn}" Checked="Layout_Checked"/>
+                                        <RadioButton x:Name="Tn8" GroupName="Tn" Tag="8" Content="8" Style="{StaticResource SegBtn}" Checked="Layout_Checked"/>
+                                        <RadioButton x:Name="Tn12" GroupName="Tn" Tag="12" Content="12" Style="{StaticResource SegBtn}" Checked="Layout_Checked"/>
+                                        <RadioButton x:Name="Tn20" GroupName="Tn" Tag="20" Content="20" Style="{StaticResource SegBtn}" Checked="Layout_Checked"/>
+                                    </WrapPanel>
+                                    <TextBlock Text="Grafik çizgi kalınlığı" Foreground="{DynamicResource TextDim}" Margin="0,16,0,6"/>
+                                    <WrapPanel>
+                                        <RadioButton x:Name="Lw1" GroupName="Lw" Tag="1.5" Content="İnce" Style="{StaticResource SegBtn}" Checked="Layout_Checked"/>
+                                        <RadioButton x:Name="Lw2" GroupName="Lw" Tag="2" Content="Normal" Style="{StaticResource SegBtn}" Checked="Layout_Checked"/>
+                                        <RadioButton x:Name="Lw3" GroupName="Lw" Tag="3" Content="Kalın" Style="{StaticResource SegBtn}" Checked="Layout_Checked"/>
+                                    </WrapPanel>
+                                    <CheckBox x:Name="OptHeat" Tag="heat" Content="Tablolarda kullanım değerlerini renklendir (ısı haritası)" Margin="0,14,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptGrid" Tag="gridlines" Content="Tablolarda satır çizgilerini göster" Margin="0,8,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptBits" Tag="bits" Content="Ağ hızını bit/sn olarak göster (Mb/s)" Margin="0,8,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptZebra" Tag="zebra" Content="İşlem satırlarını şeritli göster" Margin="0,14,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptFollow" Tag="follow" Content="Seçili işlemi listede takip et (açıkken liste seçili işlemle birlikte kayar; kapalıyken liste yerinde kalır, işlem ekrandan çıkınca kenarda düğme belirir)" Margin="0,8,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptDetails" Tag="details" Content="Satıra tıklayınca ayrıntıları otomatik aç" Margin="0,8,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptFreeze" Tag="freezesort" Content="Ayrıntılar açıkken listeyi yeniden sıralama (açık kutu yer değiştirmesin)" Margin="0,8,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                </StackPanel>
+                            </Border>
+
+<Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="KULLANIM KOLAYLIĞI" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource HeaderFg}"/>
+                                    <CheckBox x:Name="OptTray" Tag="tray" Content="Bildirim alanında (saatin yanında) simge göster; üzerine gelince CPU, RAM, GPU ve disk kullanımını yazar" Margin="0,14,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptMinTray" Tag="mintray" Content="Küçültünce görev çubuğundan kaybolup bildirim alanına gizlensin" Margin="0,8,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptCloseTray" Tag="closetray" Content="Kapat (X) düğmesi uygulamayı kapatmasın, arka planda çalışmaya devam etsin" Margin="0,8,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptHotkey" Tag="hotkey" Content="Ctrl + Alt + N ile her yerden aç / gizle" Margin="0,8,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptTrayCpu" Tag="traycpu" Content="Bildirim alanı simgesi işlemci kullanımını canlı göstersin (dolan çubuk)" Margin="0,8,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptMinOnUse" Tag="minonuse" Content="&quot;Pencereye geç&quot; kullanılınca Nabız'ı küçült" Margin="0,8,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptAskEco" Tag="askeco" Content="Verimlilik modunu uygulamadan önce sor" Margin="0,8,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptConfirmEnd" Tag="confirmend" Content="Bir işlemi sonlandırmadan önce her zaman sor (yanlışlıkla kapatmaya karşı)" Margin="0,8,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptStartMin" Tag="startmin" Content="Windows ile başlarken pencere açılmasın, gizli başlasın" Margin="0,8,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+
+                                    <CheckBox x:Name="OptAlerts" Tag="alerts" Content="Yüksek kullanımda uyar (CPU veya RAM 20 saniye boyunca eşiğin üstünde kalırsa bildirim)" Margin="0,16,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <WrapPanel Margin="26,8,0,0">
+                                        <TextBlock Text="Eşik:" Foreground="{DynamicResource TextDim}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                        <RadioButton x:Name="Al80" GroupName="Al" Tag="80" Content="%80" Style="{StaticResource SegSmall}" Checked="Alert_Checked"/>
+                                        <RadioButton x:Name="Al90" GroupName="Al" Tag="90" Content="%90" Style="{StaticResource SegSmall}" Checked="Alert_Checked"/>
+                                        <RadioButton x:Name="Al95" GroupName="Al" Tag="95" Content="%95" Style="{StaticResource SegSmall}" Checked="Alert_Checked"/>
+                                        <Button Content="Bildirimi dene" Click="AlertTest_Click" Padding="10,4" Margin="6,0,0,6"/>
+                                    </WrapPanel>
+
+                                    <TextBlock Text="Ayarları yedekle" Foreground="{DynamicResource TextDim}" Margin="0,16,0,6"/>
+                                    <WrapPanel>
+                                        <Button Content="Dışa aktar…" Click="SettingsExport_Click" Padding="12,6" Margin="0,0,8,6" ToolTip="Tüm ayarları bir dosyaya kaydeder (başka bilgisayara taşımak için)"/>
+                                        <Button Content="İçe aktar…" Click="SettingsImport_Click" Padding="12,6" Margin="0,0,8,6"/>
+                                        <Button Content="Ayar klasörünü aç" Click="SettingsFolder_Click" Padding="12,6" Margin="0,0,8,6"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+<!-- Uygulama kuralları: bir uygulamanın önceliği / verimlilik modu her açılışta kendiliğinden uygulanır -->
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="UYGULAMA KURALLARI" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource HeaderFg}"/>
+                                    <TextBlock Foreground="{DynamicResource TextDim}" TextWrapping="Wrap" Margin="0,6,0,10"
+                                               Text="İşlemler listesinde bir uygulamaya sağ tıklayıp Öncelik → &quot;Bu uygulama için hatırla&quot; dersen, o uygulama her açıldığında önceliği ve verimlilik modu kendiliğinden uygulanır."/>
+                                    <TextBlock x:Name="RulesEmpty" Text="Henüz kural yok." Foreground="{DynamicResource TextFaint}" Margin="0,0,0,4"/>
+                                    <ItemsControl x:Name="RulesList">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1" Padding="0,6">
+                                                    <DockPanel>
+                                                        <Button DockPanel.Dock="Right" Content="{local:Tr Kaldır}" Tag="{Binding Name}" Click="RuleRemove_Click" Padding="10,3"/>
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource TextStrong}"/>
+                                                            <TextBlock Text="{Binding Text}" FontSize="11.5" Foreground="{DynamicResource TextDim}" TextWrapping="Wrap"/>
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="EFEKTLER VE ANİMASYON" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource HeaderFg}"/>
+
+                                    <TextBlock Text="Pencere arka planı (Windows 11)" Foreground="{DynamicResource TextDim}" Margin="0,16,0,6"/>
+                                    <WrapPanel>
+                                        <RadioButton x:Name="WfNone" GroupName="Wf" Tag="none" Content="Düz" Style="{StaticResource SegBtn}" Checked="Fx_Checked"/>
+                                        <RadioButton x:Name="WfMica" GroupName="Wf" Tag="mica" Content="Mica" Style="{StaticResource SegBtn}" Checked="Fx_Checked"/>
+                                        <RadioButton x:Name="WfAcr" GroupName="Wf" Tag="acrylic" Content="Akrilik (buzlu cam)" Style="{StaticResource SegBtn}" Checked="Fx_Checked"/>
+                                        <RadioButton x:Name="WfTab" GroupName="Wf" Tag="tabbed" Content="Mica Alt" Style="{StaticResource SegBtn}" Checked="Fx_Checked"/>
+                                    </WrapPanel>
+                                    <TextBlock Text="Masaüstü renkleri pencerenin arkasından hafifçe görünür. Windows 10'da etkisi yoktur." Foreground="{DynamicResource TextFaint}" FontSize="11" TextWrapping="Wrap" Margin="2,4,0,0"/>
+
+                                    <TextBlock Text="Pencere köşeleri" Foreground="{DynamicResource TextDim}" Margin="0,16,0,6"/>
+                                    <WrapPanel>
+                                        <RadioButton x:Name="WcRound" GroupName="Wc" Tag="round" Content="Yuvarlak" Style="{StaticResource SegBtn}" Checked="Fx_Checked"/>
+                                        <RadioButton x:Name="WcSmall" GroupName="Wc" Tag="small" Content="Az yuvarlak" Style="{StaticResource SegBtn}" Checked="Fx_Checked"/>
+                                        <RadioButton x:Name="WcSquare" GroupName="Wc" Tag="square" Content="Köşeli" Style="{StaticResource SegBtn}" Checked="Fx_Checked"/>
+                                    </WrapPanel>
+
+                                    <TextBlock Text="Sayfa geçişi" Foreground="{DynamicResource TextDim}" Margin="0,16,0,6"/>
+                                    <WrapPanel>
+                                        <RadioButton x:Name="PfFade" GroupName="Pf" Tag="fade" Content="Belirme" Style="{StaticResource SegBtn}" Checked="Fx_Checked"/>
+                                        <RadioButton x:Name="PfSlide" GroupName="Pf" Tag="slide" Content="Yandan kayma" Style="{StaticResource SegBtn}" Checked="Fx_Checked"/>
+                                        <RadioButton x:Name="PfRise" GroupName="Pf" Tag="rise" Content="Aşağıdan yükselme" Style="{StaticResource SegBtn}" Checked="Fx_Checked"/>
+                                        <RadioButton x:Name="PfZoom" GroupName="Pf" Tag="zoom" Content="Yakınlaşma" Style="{StaticResource SegBtn}" Checked="Fx_Checked"/>
+                                    </WrapPanel>
+
+                                    <TextBlock Text="Animasyon hızı" Foreground="{DynamicResource TextDim}" Margin="0,16,0,6"/>
+                                    <WrapPanel>
+                                        <RadioButton x:Name="AsFast" GroupName="As" Tag="0.6" Content="Hızlı" Style="{StaticResource SegBtn}" Checked="Fx_Checked"/>
+                                        <RadioButton x:Name="AsNormal" GroupName="As" Tag="1" Content="Normal" Style="{StaticResource SegBtn}" Checked="Fx_Checked"/>
+                                        <RadioButton x:Name="AsSlow" GroupName="As" Tag="1.6" Content="Yavaş" Style="{StaticResource SegBtn}" Checked="Fx_Checked"/>
+                                    </WrapPanel>
+
+                                    <TextBlock Text="Kart görünümü" Foreground="{DynamicResource TextDim}" Margin="0,16,0,6"/>
+                                    <WrapPanel>
+                                        <RadioButton x:Name="CaSolid" GroupName="Ca" Tag="solid" Content="Opak" Style="{StaticResource SegBtn}" Checked="Fx_Checked"/>
+                                        <RadioButton x:Name="CaSoft" GroupName="Ca" Tag="soft" Content="Hafif saydam" Style="{StaticResource SegBtn}" Checked="Fx_Checked"/>
+                                        <RadioButton x:Name="CaGlass" GroupName="Ca" Tag="glass" Content="Cam" Style="{StaticResource SegBtn}" Checked="Fx_Checked"/>
+                                    </WrapPanel>
+                                    <TextBlock Text="Saydam kartlar en güzel Mica / Akrilik arka planla görünür." Foreground="{DynamicResource TextFaint}" FontSize="11" TextWrapping="Wrap" Margin="2,4,0,0"/>
+
+                                    <TextBlock Text="Yazı yumuşatma" Foreground="{DynamicResource TextDim}" Margin="0,16,0,6"/>
+                                    <WrapPanel>
+                                        <RadioButton x:Name="TmClear" GroupName="Tm" Tag="cleartype" Content="ClearType (keskin)" Style="{StaticResource SegBtn}" Checked="Fx_Checked"/>
+                                        <RadioButton x:Name="TmGray" GroupName="Tm" Tag="gray" Content="Gri tonlama (yumuşak)" Style="{StaticResource SegBtn}" Checked="Fx_Checked"/>
+                                    </WrapPanel>
+
+                                    <CheckBox x:Name="OptCardBorder" Tag="cardborder" Content="Kart kenarlıklarını göster" Margin="0,16,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptRowHover" Tag="rowhover" Content="Tablo satırının üzerine gelince vurgula" Margin="0,8,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptGradient" Tag="gradient" Content="Grafik dolgusu aşağı doğru solsun (degrade)" Margin="0,8,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptShadow" Tag="shadow" Content="Kartlarda gölge (derinlik efekti; ekran kartını biraz daha kullanır)" Margin="0,8,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptHoverLift" Tag="hoverlift" Content="Performans kartlarının üzerine gelince hafifçe büyüsün" Margin="0,8,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptChartGrid" Tag="chartgrid" Content="Grafiklerde arka plan ızgarası" Margin="0,8,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptTemps" Tag="temps" Content="Performans kartlarında donanım sıcaklığını göster (işlemci, ekran kartı, disk)" Margin="0,8,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <!-- 3.23: akıcılık -->
+                                    <CheckBox x:Name="OptFlow" Tag="flow" Content="Grafikler akıcı kaysın (yeni değer yumuşakça kayarak gelir)" Margin="0,8,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptSmoothWheel" Tag="smoothwheel" Content="Fare tekerleğiyle yumuşak kaydırma (listeler ve sayfalar)" Margin="0,8,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptSmooth" Tag="smooth" Content="Grafik çizgilerini yumuşat (eğri)" Margin="0,8,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptKernel" Tag="kernel" Content="İşlemci grafiğinde çekirdek (kernel) sürelerini kesik çizgiyle göster" Margin="0,8,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptStartFade" Tag="startfade" Content="Açılışta pencere yumuşakça belirsin" Margin="0,8,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                </StackPanel>
+                            </Border>
+
+<Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="VERİ VE BAŞLATMA" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource HeaderFg}"/>
+                                    <CheckBox x:Name="OptHist" Tag="hist" Content="Uygulama geçmişini kapatınca kaydet, açınca devam et" Margin="0,14,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                    <CheckBox x:Name="OptAuto" Tag="auto" Content="Windows açılınca Nabız'ı başlat" Margin="0,10,0,0" Checked="Opt_Changed" Unchecked="Opt_Changed"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="KISAYOLLAR" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource HeaderFg}"/>
+                                    <TextBlock Foreground="{DynamicResource Text2}" Margin="0,8,0,0" LineHeight="22" TextWrapping="Wrap"
+                                               Text="Ctrl + F  →  İşlem aramasına git&#x0a;Ctrl + N  →  Yeni görev çalıştır&#x0a;Delete  →  Seçili işlemi sonlandır&#x0a;F5  →  Sayfayı yenile&#x0a;Ctrl + T  →  Açık / koyu tema arasında geçiş&#x0a;İşlem listesinde bir işleme tıklayıp adını yazarsan doğrudan o işleme gidersin.&#x0a;Bir işleme tıklayınca altında ayrıntıları açılır; tekrar tıklayınca kapanır."/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="HAKKINDA" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource HeaderFg}"/>
+                                    <TextBlock x:Name="AboutText" Foreground="{DynamicResource Text2}" Margin="0,8,0,0" LineHeight="22" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+
+            </Grid>
+            </ScrollViewer>
+
+            <TextBlock x:Name="StatusText" Grid.Row="1" Foreground="{DynamicResource TextDim}" FontSize="12" Margin="2,10,0,0" TextTrimming="CharacterEllipsis"/>
+        </Grid>
+    </Grid>
+</Window>
