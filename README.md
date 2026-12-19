@@ -6,10 +6,8 @@ NABIZ is a task manager and system monitor for Windows 10 and 11. It covers what
 
 *"Nabız" means "pulse" in Turkish.*
 
-<!-- Screenshots: upload your images to docs/screenshots, then delete this line and the closing line below.
 ![Processes](docs/screenshots/processes.png)
 ![Performance](docs/screenshots/performance.png)
--->
 
 ## Download
 
