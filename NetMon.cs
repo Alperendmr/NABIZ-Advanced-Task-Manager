@@ -85,14 +85,16 @@ namespace Nabiz
             return IPAddress.TryParse(t, out p) ? (p.ScopeId != 0 ? new IPAddress(p.GetAddressBytes()) : p) : null;
         }
 
-        // Yerel IPv4 adresleri sayı olarak: her olayda adres nesnesi oluşturmadan eşleştirme (saniyede binlerce olay)
+        // Yerel adresler sayı olarak: her olayda adres nesnesi oluşturmadan eşleştirme (saniyede binlerce olay)
         static volatile Dictionary<uint, IPAddress> localV4;
+        static volatile Dictionary<UInt128, IPAddress> localV6;
 
         // Bilgisayarın adresleri (kapsam kimliği atılmış: fe80::1%12 ile fe80::1 aynı sayılır)
         public static void SetLocalIps(IEnumerable<IPAddress> ips)
         {
             var norm = new HashSet<IPAddress>();
             var v4 = new Dictionary<uint, IPAddress>();
+            var v6 = new Dictionary<UInt128, IPAddress>();
             foreach (var x in ips)
             {
                 if (x == null) continue;
@@ -100,8 +102,10 @@ namespace Nabiz
                 var n = new IPAddress(by);
                 norm.Add(n);
                 if (by.Length == 4) v4[BitConverter.ToUInt32(by, 0)] = n;
+                else if (by.Length == 16) v6[System.Runtime.InteropServices.MemoryMarshal.Read<UInt128>(by)] = n;
             }
             localV4 = v4;
+            localV6 = v6;
             LocalIps = norm;
         }
 
@@ -138,7 +142,9 @@ namespace Nabiz
         {
             if (Running || session != null) return;
             stopping = false;
-            Task.Run(() =>
+            // 4.1: olaylar NABIZ açık kaldığı sürece dinlenir; bu iş kendi iş parçacığında yürür. Eskiden ortak havuzdan bir
+            // iş parçacığını sürekli işgal ediyordu: 2 çekirdekli bilgisayarda diğer arka plan işleri gecikebiliyordu.
+            new System.Threading.Thread(() =>
             {
                 for (int attempt = 0; attempt < 20 && !stopping; attempt++)
                 {
@@ -154,7 +160,7 @@ namespace Nabiz
                     if (!ran) break;
                     System.Threading.Thread.Sleep(5000);
                 }
-            });
+            }) { IsBackground = true, Name = "NetMon" }.Start();
         }
 
         // Oturumu kurar ve olaylar bitene kadar bekler. Kurulamazsa false; kurulup sonra düştüyse true.
@@ -227,7 +233,13 @@ namespace Nabiz
         static volatile bool userBroken;
         static long userSeen, userHits;
 
-        static void OnUserNetEvent(TraceEvent d)
+        // 4.1: olayın verisi doğrudan bellekten okunur (işlem no, boyut, hedef, kaynak). Adıyla okumak her olayda 5-6 nesne
+        // ayırıyordu; hızlı indirmede saniyede on binlerce olay gelir ve NABIZ'in işlemci kullanımını bu belirler.
+        // Alan sırası Windows sürümleri arasında değişmedi; yine de ilk olaylarda iki yöntemin sonucu karşılaştırılır,
+        // tek bir fark çıkarsa ham okuma kapatılır.
+        static int raw;                       // 0..7 denetleniyor, 8 güvenli, -1 kapalı
+
+        static unsafe void OnUserNetEvent(TraceEvent d)
         {
             try
             {
@@ -237,6 +249,14 @@ namespace Nabiz
                 bool send = id == 10 || id == 26 || id == 42 || id == 58;
                 bool recv = id == 11 || id == 27 || id == 43 || id == 59;
                 if (!send && !recv) return;
+                bool v6 = id == 26 || id == 27 || id == 58 || id == 59;
+                byte* p = d.EventDataLength >= (v6 ? 40 : 16) ? (byte*)d.DataStart : null;
+                if (raw == 8 && p != null)
+                {
+                    userHits++;
+                    AddRaw(*(int*)p, send, *(uint*)(p + 4), v6, p + 8);
+                    return;
+                }
                 UserIdx x;
                 if (!userIdx.TryGetValue(id, out x))
                 {
@@ -250,7 +270,16 @@ namespace Nabiz
                 object po = Field(d, x.Pid);
                 int pid = po != null ? Convert.ToInt32(po) : d.ProcessID;
                 userHits++;
-                Add(pid, send, size, Field(d, x.Saddr), Field(d, x.Daddr));
+                object sa = Field(d, x.Saddr), da = Field(d, x.Daddr);
+                if (raw >= 0 && p != null)
+                {
+                    IPAddress a1 = Ip(da), a2 = Ip(sa);
+                    int w = v6 ? 16 : 4;
+                    bool same = po != null && *(int*)p == pid && *(uint*)(p + 4) == size && a1 != null && a2 != null &&
+                        new ReadOnlySpan<byte>(p + 8, w).SequenceEqual(a1.GetAddressBytes()) && new ReadOnlySpan<byte>(p + 8 + w, w).SequenceEqual(a2.GetAddressBytes());
+                    raw = same ? raw + 1 : -1;
+                }
+                Add(pid, send, size, sa, da);
             }
             catch { }
         }
@@ -270,20 +299,55 @@ namespace Nabiz
             catch { }
         }
 
+        static void Count(ConcurrentDictionary<int, long[]> t, int pid, bool send, long size)
+        {
+            long[] a;
+            if (!t.TryGetValue(pid, out a)) a = t.GetOrAdd(pid, _ => new long[2]);
+            System.Threading.Interlocked.Add(ref a[send ? 0 : 1], size);
+        }
+
+        static void CountIp(int pid, IPAddress loc, bool send, long size)
+        {
+            long[] b;
+            if (!byIp.TryGetValue((pid, loc), out b))
+            {
+                if (byIp.Count > 20000) byIp.Clear();          // çok uzun çalışmada sınırsız büyümesin
+                b = byIp.GetOrAdd((pid, loc), _ => new long[2]);
+            }
+            System.Threading.Interlocked.Add(ref b[send ? 0 : 1], size);
+        }
+
+        // addr: önce hedef, sonra kaynak adres
+        static unsafe void AddRaw(int pid, bool send, long size, bool v6, byte* addr)
+        {
+            if (pid < 0 || size <= 0) return;
+            Count(totals, pid, send, size);
+            if (!TrackIps) return;
+            IPAddress loc = null;
+            if (v6)
+            {
+                var m = localV6;
+                if (m == null || m.Count == 0) return;
+                if (!m.TryGetValue(System.Runtime.CompilerServices.Unsafe.ReadUnaligned<UInt128>(addr + 16), out loc))
+                    m.TryGetValue(System.Runtime.CompilerServices.Unsafe.ReadUnaligned<UInt128>(addr), out loc);
+            }
+            else
+            {
+                var m = localV4;
+                if (m == null || m.Count == 0) return;
+                if (!m.TryGetValue(*(uint*)(addr + 4), out loc)) m.TryGetValue(*(uint*)addr, out loc);
+            }
+            if (loc != null) CountIp(pid, loc, send, size);
+        }
+
         static void Add(int pid, bool send, long size, object saddr, object daddr)
         {
             if (pid < 0 || size <= 0) return;
-            long[] a = totals.GetOrAdd(pid, _ => new long[2]);
-            if (send) System.Threading.Interlocked.Add(ref a[0], size);
-            else System.Threading.Interlocked.Add(ref a[1], size);
+            Count(totals, pid, send, size);
             var ips = TrackIps ? LocalIps : null;
             if (ips == null || ips.Count == 0) return;
             IPAddress loc = LocalOf(saddr, daddr, ips);
-            if (loc == null) return;
-            if (byIp.Count > 20000) byIp.Clear();          // çok uzun çalışmada sınırsız büyümesin
-            long[] b = byIp.GetOrAdd((pid, loc), _ => new long[2]);
-            if (send) System.Threading.Interlocked.Add(ref b[0], size);
-            else System.Threading.Interlocked.Add(ref b[1], size);
+            if (loc != null) CountIp(pid, loc, send, size);
         }
 
         public static void Stop()
@@ -344,14 +408,6 @@ namespace Nabiz
             }
             sent = recv = 0;
             return false;
-        }
-
-        // İşlem kimliğine göre toplam [gönderilen, alınan] bayt
-        public static Dictionary<int, long[]> Totals()
-        {
-            var d = new Dictionary<int, long[]>();
-            foreach (var kv in totals) d[kv.Key] = new[] { kv.Value[0], kv.Value[1] };
-            return d;
         }
     }
 }

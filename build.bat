@@ -13,7 +13,9 @@ if exist bin rmdir /s /q bin
 dotnet publish Nabiz.csproj -c Release -r %RID% --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishReadyToRun=true -p:DebugType=none -o publish
 if errorlevel 1 (
   echo.
-  echo HATA: Derleme basarisiz oldu. Yukaridaki kirmizi hata satirlarini kopyalayip bana gonder.
+  echo HATA: Derleme basarisiz oldu.
+  echo  - NABIZ aciksa kapat ^(saat yanindaki simgesine de bak^) ve yeniden dene.
+  echo  - Yine olmazsa yukaridaki kirmizi hata satirlarini kopyalayip bana gonder.
 ) else (
   echo.
   echo TAMAM! Uygulaman burada: %cd%\publish\Nabiz.exe

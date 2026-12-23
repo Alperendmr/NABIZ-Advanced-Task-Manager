@@ -12,11 +12,8 @@ NASIL DERLENIR VE CALISTIRILIR
 2) PROJEYI HAZIRLA
    - Bu zip'i bir klasore cikar (ornek: C:\Nabiz).
    - ESKI projenin "bin" ve "obj" klasorleri varsa SIL (eski dosyalar karismasin).
-   - Klasorde su dosyalar olmali:
-       App.xaml, App.xaml.cs, MainWindow.xaml, MainWindow.xaml.cs,
-       Models.cs, Converters.cs, LineChart.cs, Native.cs, Hardware.cs, NetMon.cs,
-       Loc.cs, LocData.cs,
-       Nabiz.csproj, Themes\Dark.xaml, Themes\Light.xaml
+   - Zip'teki TUM dosyalar ayni klasorde kalmali (Nabiz.csproj, App.xaml, MainWindow.xaml, butun .cs dosyalari,
+     Themes ve Simgeler klasorleri). 4.1'de yeni .cs dosyalari var: eski klasorun uzerine degil, yeni klasore cikar.
 
 3) DENEMEK ICIN (exe yapmadan)
    - run.bat dosyasina cift tikla.  (Ya da klasorde terminal acip:  dotnet run)
@@ -627,3 +624,101 @@ verdigi adlardir; eski klasoru silip yenisini ayni yere cikarmak yeterlidir.
    (ekran karti 2 sn, islemci 5 sn, disk 15 sn); sicaklik vermeyen diskler bir daha sorulmaz.
  - Derleme hatasi duzeltildi (CS1023 / CS0103, MainWindow.xaml.cs): disk ayrintisinda her diskin satirini yazan
    dongunun govdesi suslu parantez icine alinmamisti. Tum kod ayni turden hatalar icin tarandi; baska yer yok.
+
+
+4.1 YENILIKLER, DUZELTMELER VE OPTIMIZASYON
+Uygulamanin tamami (kod, arayuz, derleme ayarlari) bastan sona incelendi.
+
+YENI OZELLIKLER
+ - HIZLI TANI: "Bilgisayar neden yavas?" sorusunun yaniti. Performans > "Hizli Tani" dugmesi, Islemler > "Araclar" ya da
+   SISTEM kutusundaki durum satiri. Islemci, bellek, disk, ekran karti, sicaklik, yanit vermeyen programlar, dolan
+   suruculer, baslangic programlari, bekleyen Windows guncellemesi ve guc plani denetlenir; onemli olan ustte, ne
+   yapilabilecegi ve ilgili sayfaya goturen dugmeyle yazar. SISTEM kutusu her an tek satirlik ozet gosterir.
+ - ISLEM GUNLUGU: Uygulama gecmisi > "Islem Gunlugu". NABIZ acikken acilan ve kapanan her program saatiyle, ne kadar acik
+   kaldigiyla ve onu kimin baslattigiyla listelenir (son 2000 olay). "Az once ekranda ne belirdi?" sorusu icin.
+ - DOSYAYI HANGI PROGRAM KULLANIYOR?: Islemler > "Araclar". "Dosya baska bir programda acik" hatasinda dosyayi ya da
+   klasoru sec; acik tutan programlar listelenir, buradan sonlandirilabilir.
+ - CPU KULLANIMINI SINIRLA: isleme sag tik. Secilen program islemci bos olsa bile verilen yuzdeyi (75 / 50 / 25 / 10 / 5)
+   asamaz (ornek: video donusturucu bilgisayari kasmasin). Alt islemlere de uygulanir, "Durum" sutununda gorunur, NABIZ
+   kapaninca kalkar. "Bu uygulama icin hatirla" ile her aciliste uygulanabilir.
+ - GUVENLIK DENETIMI: isleme sag tik > Gelismis. Dosyanin dijital imzasi dogrulanir, SHA-256 ozeti hesaplanir ve istenirse
+   VirusTotal'da aratilir (dosya gonderilmez, yalnizca ozeti aranir). Imza satir ayrintisinda da yazar.
+ - EKRAN KARTI AYRINTISI: cekirdek ve bellek saati, guc, fan, 3D / kopyalama / video motorlari ve diger ekran kartlari.
+ - ISLEMCI HIZI artik gercek (turbo dahil) hiz; eskiden cogu bilgisayarda sabit taban hizi yaziyordu.
+ - Islem ayrintisinda son bir dakikanin CPU ve bellek grafigi, disk / ag / GPU degerleri ve dijital imza.
+ - Durum sutunu: "Yanit vermiyor", "Askida", "Verimlilik modu" ve CPU siniri renkli gorunur.
+ - "Uygulamayi kapat (kaydetmeye izin verir)": pencerenin X dugmesine basilmis gibi kapatir; Sonlandir sormadan kapatir.
+ - Baslangic uygulamalari: Magaza uygulamalari da listelenir. "Baslangic etkisi" artik Windows'un son aciliste olctugu
+   degerden gelir. Kapatma kaydi Gorev Yoneticisi ile ayni bicimde yazilir.
+ - Hizmetler: Tumu / Calisan / Duran / Microsoft disi suzgecleri ve yayinci bilgisi. Yeniden baslatmada, ona bagli calisan
+   hizmetler sorulur ve isi bitince geri baslatilir (eskiden kapali kaliyordu).
+ - Tek diskli bilgisayarda da "Diski kullanan islemler" listesi (disk ayrintisinda sekme).
+ - Uyarilar: donanim cok isindiginda ve surucu dolmak uzereyken bildirim (Ayarlar'dan acilir, varsayilan kapali).
+ - Ayarlar: acilista hangi sayfanin gelecegi (ya da en son acik olan).
+ - Klavye / fare: Ctrl+1 ... Ctrl+8 sayfalar, Ctrl+Tab sonraki sayfa, F5 yenile, Esc aramayi temizler ve ayrintidan geri
+   doner, farenin geri dugmesi de geri doner.
+ - Mini pencere birakildigi yerde acilir, ekran karti sicakligini da gosterir, yazilari nettir.
+ - Moduller penceresi artik aramali bir tablo; "Yeni gorev" kutusunda parametre yazilabilir (notepad a.txt).
+ - Iletisim kutulari NABIZ temasinda ve dilinde (koyu temada bembeyaz Windows kutusu cikmaz).
+
+DUZELTILEN HATALAR
+ - Bir program kapanip Windows ayni kimlik numarasini (PID) baska programa verince, yeni program eski adi ve simgesiyle
+   gorunebiliyordu (ozellikle NABIZ uzun sure tepside kaldiktan sonra).
+ - Magaza uygulamalari (Hesap Makinesi, Ayarlar vb.) penceresi acikken "arka plan" sayiliyordu; simgeleri de yoktu.
+ - Ekran karti kullanimi ayni turden birkac motor varsa toplaniyor, gercekte oldugundan yuksek cikabiliyordu.
+ - Birden cok NVIDIA karti olan bilgisayarda kartlarin degerleri yer degistirebiliyordu (artik yuva numarasiyla eslenir).
+ - Sicaklik sorgusu uyuyan sabit diski uyandirabiliyordu; artik uyuyan diske sorulmuyor. Pildeyken bosta duran NVIDIA
+   karti da bosuna uyandirilmiyor.
+ - Tablo sutunlari: ilk acilista yanlis genislik, sagda bosluk ve gereksiz yatay kaydirma cubugu. Sutun genisligi bastan
+   yazildi: tablo her zaman pencereyi tam doldurur, kenarlar iki yone de suruklenir. (Eski kayitli genislikler bir kez
+   sifirlanir; sira ve gizlenen sutunlar korunur.)
+ - "Son gorulme" sutunu tarihe gore degil harf sirasina gore siralaniyordu; "Oncelik" sutunu da oyle. Ikisi de duzeldi.
+ - "Guc kullanimi egilimi" sakinlesen uygulamada "Cok dusuk"e inemeyip bir degerde takili kaliyordu.
+ - Ayarlar ya da gecmis kaydedilirken bilgisayar kapanirsa dosya bozulabiliyordu; artik once gecici dosyaya yaziliyor.
+ - "Sistemle ayni" temada Windows'un temasi degisince NABIZ degismiyordu.
+ - "Varsayilanlara don" bazi ayarlari (sira, cekirdek grafikleri, "her zaman yonetici" gorevi) geride birakiyordu.
+ - Ag kartinda "IP adresini kopyala" IP yerine kartin turunu kopyaliyordu.
+ - Sanallastirma, Hyper-V acikken "Devre disi" yaziyordu.
+ - Verimlilik modu kapatilinca oncelik hep "Normal" oluyordu; artik onceki onceligine doner.
+ - NABIZ yonetici iken "Internette ara" ve "Yeniden baslat" programlari da yonetici yapiyordu. Artik normal izinle
+   acilir; "Yeni gorev"de yonetici kutusu isaretliyse yonetici olarak acilir.
+ - Pencere simge durumuna kuculurken kaydirilan listede fare tekerlegi bir daha calismayabiliyordu.
+ - Kopuk ag surucusu ya da uyuyan disk pencereyi saniyelerce dondurabiliyordu; bu bilgiler artik arka planda okunuyor.
+ - Dil degisince bazi yazilar (gecmis, mini pencere, oncelik) eski dilde kaliyordu. 170'ten fazla eksik ceviri eklendi.
+ - Olay izleme acilamadiginda nadiren tum uygulamayi kapatabilen kitaplik hatasi artik yakalaniyor. Beklenmeyen hatalar
+   %AppData%\Nabiz\errors.txt dosyasina yazilir; sorun olursa bu dosyayi gonderebilirsin.
+
+OPTIMIZASYON (ayni bilgisayarda, 306 islemle, yazilimla cizim yapan sinama ortaminda olculdu: 4.0 -> 4.1)
+ - Olcum dongusunun her saniye ayirdigi bellek: 145 KB -> 1 KB.
+ - Performans sayfasi acikken islemci kullanimi yaklasik yariya indi; islemci ayrintisi 7,6 ms -> 3,5-4 ms.
+ - Islemler sayfasi acikken ayrilan bellek saniyede 221 KB -> 40 KB; Ayarlar sayfasinda 214 KB -> 40 KB.
+ - Uzun kullanim denemesi: butun sayfalar, ayrintilar ve mini pencere 31 tur acilip kapandi; bellek birikmedi.
+ - Nasil: yalnizca gorunen sayfanin yazilari uretilir; islem satirindaki ad ve agac cizgileri cok daha az ogeyle
+   cizilir; grafikte yalnizca cizgi katmani yenilenir; ag karti bilgisi her saniye degil degisince okunur; ag olaylari
+   dogrudan bellekten okunur ve kendi is parcaciginda islenir; simgelerde once onbellege bakilir; gereksiz WMI
+   sorgulari kaldirildi.
+ - Grafik kaymasinin kare hizi artik harekete gore ayarlanir (yavas kayan cizgi icin saniyede 165 kare uretilmez). Sayfa
+   gecisleri ve kaydirma ekranin tam yenileme hizinda kalir.
+ - Kod: 9250 satirlik MainWindow.xaml.cs konularina gore parcalara ayrildi, tekrar eden ve kullanilmayan kod temizlendi.
+
+BILMEN GEREKENLER
+ - "CSV'ye aktar" dugmesi "Araclar" menusune tasindi. Sag tik menusunde az kullanilanlar "Gelismis" altinda.
+ - Tarayici gibi her sekmeyi ayri islemde calistiran programlarda CPU siniri her isleme ayri ayri uygulanir (Windows bu
+   islemlerin ortak bir sinira alinmasina izin vermez).
+
+4.1.1 DUZELTMELER
+ - Islemde sag tik > "Hizmetlere git" bastan yazildi:
+   * Hizmet, Hizmetler sayfasinda secili ve ayrintisi acik gelir; satir ve ayrinti gorunur alana kaydirilir (listenin en
+     altindaki hizmette de).
+   * Bir islem birden cok hizmet barindiriyorsa (svchost) yalnizca o islemin hizmetleri listelenir, ilki secilir. Ustteki
+     "svchost - PID ... X" dugmesine tiklayinca tum liste geri gelir ve secili hizmet yerinde gosterilir.
+   * Uygulamanin hizmeti ayri islemdeyse once grubundaki alt islemlere, sonra ayni programin klasorune bakilir; o an kapali
+     olan hizmet de bulunur.
+   * Menude hizmetin adi ya da sayisi yazar. Hizmeti olmayan islemde secenek sonuk olur; eskiden yine de Hizmetler sayfasina
+     gidiliyor ve hicbir sey secilmiyordu.
+   * Performans ayrintisindaki islem listelerinin sag tik menusune de eklendi.
+ - Hizmetler: suzgec degisince bir an gereksiz yatay kaydirma cubugu cikiyordu.
+ - Gorunen adi bos olan hizmetlerde artik hizmetin kisa adi yazar.
+ - Optimizasyon: Hizmetler sayfasina donuste her hizmet tek tek acilip bastan okunmuyor; durum ve PID tek sistem cagrisiyla
+   yenilenir (tam okuma dakikada bir, "Yenile" ile ya da hizmet eklenip silinince). Hicbir sey degismediyse tablo yeniden
+   suzulup siralanmaz.

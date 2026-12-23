@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 
 namespace Nabiz
 {
@@ -45,7 +45,7 @@ namespace Nabiz
         readonly List<FrameworkElement[]> tipRows = new List<FrameworkElement[]>();
         Pen hoverPen, ringPen;
 
-        bool hovering, deactHooked;
+        bool hovering;
         Point lastMouse;
 
         protected override void OnMouseMove(MouseEventArgs e)
@@ -64,7 +64,7 @@ namespace Nabiz
             int back = (int)Math.Round((plotL + w - p.X) * (capacity - 1) / Math.Max(1, w));      // sağ kenar = şimdi
             int idx = vals.Count - 1 - Math.Max(0, back);
             if (idx < 0) { HideTip(); return; }
-            if (idx != hoverIdx) { hoverIdx = idx; InvalidateVisual(); }
+            if (idx != hoverIdx) { hoverIdx = idx; DrawNow(); }
             int i2 = vals2.Count - (vals.Count - idx);
             double v2 = i2 >= 0 && i2 < vals2.Count ? vals2[i2] : double.NaN;
             ShowTip(HoverFormat(vals[idx], v2, vals.Count - 1 - idx), p);
@@ -76,15 +76,11 @@ namespace Nabiz
             HideTip();
         }
 
-        // Pencere arka plana geçince (Alt+Tab) bilgi kutusu başka uygulamaların üstünde kalmasın
-        void HookDeactivate()
-        {
-            if (deactHooked) return;
-            var win = Window.GetWindow(this);
-            if (win == null) return;
-            win.Deactivated += (s, e) => HideTip();
-            deactHooked = true;
-        }
+        // Pencere arka plana geçince (Alt+Tab) bilgi kutusu başka uygulamaların üstünde kalmasın. Aynı anda yalnızca bir
+        // grafikte kutu açıktır; pencere tek yerden haber verir (4.1: her grafik pencereye ayrı ayrı bağlanıyor, silinen
+        // disk / çekirdek kutucukları bellekte kalıyordu).
+        static LineChart tipOwner;
+        public static void HideAnyTip() { if (tipOwner != null) tipOwner.HideTip(); }
 
         void EnsureTip()
         {
@@ -190,7 +186,7 @@ namespace Nabiz
         void ShowTip(string text, Point p)
         {
             EnsureTip();
-            HookDeactivate();
+            tipOwner = this;
             SetTipText(text);
             tip.Child.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             var sz = tip.Child.DesiredSize;
@@ -206,7 +202,8 @@ namespace Nabiz
         {
             hovering = false;
             if (tip != null) tip.IsOpen = false;
-            if (hoverIdx != -1) { hoverIdx = -1; InvalidateVisual(); }
+            if (tipOwner == this) tipOwner = null;
+            if (hoverIdx != -1) { hoverIdx = -1; DrawNow(); }
         }
 
         public int Capacity
@@ -214,10 +211,11 @@ namespace Nabiz
             get { return capacity; }
             set
             {
-                capacity = System.Math.Max(10, value);
+                capacity = Math.Max(10, value);
                 if (vals.Count > capacity) vals.RemoveRange(0, vals.Count - capacity);
                 if (vals2.Count > capacity) vals2.RemoveRange(0, vals2.Count - capacity);
                 dropped = dropped2 = double.NaN;
+                axisMax = double.NaN;
                 InvalidateVisual();
             }
         }
@@ -234,7 +232,7 @@ namespace Nabiz
                 dropped2 = vals2[n - 1];
                 vals2.RemoveRange(0, n);
             }
-            if (IsVisible) InvalidateVisual();
+            Queue();
         }
 
         public void Load2(IEnumerable<double> source)
@@ -243,6 +241,7 @@ namespace Nabiz
             if (source != null) vals2.AddRange(source);
             if (vals2.Count > capacity) vals2.RemoveRange(0, vals2.Count - capacity);
             dropped2 = double.NaN;
+            axisMax = double.NaN;
             InvalidateVisual();
         }
 
@@ -271,11 +270,11 @@ namespace Nabiz
         // Yüzde grafikleri (Max = 100) PercentFormat'ı kendiliğinden kullanır; diğerleri AxisFormat verirse etiketlenir.
         // Eksen yazı tipi her çizimde yeniden kurulmaz
         static readonly Typeface axisFace = new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
-        public static Func<double, string> PercentFormat = v => "%" + v.ToString("0");
+        public static Func<double, string> PercentFormat = v => Fmt.Pct(v);
         public Func<double, string> AxisFormat { get; set; }
         Brush axisBrush;
         FormattedText[] labelCache;
-        double labelMax = double.NaN, labelPpd, labelW;
+        double labelMax = double.NaN, labelPpd = 1, labelW;
         Func<double, string> labelFmt;
         Brush labelBrush;
         double plotL, plotT, plotW, plotH;       // çizim alanı (etiket şeridi ve üst / alt paylar dışında kalan bölge)
@@ -355,9 +354,88 @@ namespace Nabiz
             // Gizlenince (sayfa değişimi, çekirdek görünümü) farenin yanındaki bilgi kutusu da kapanır, kayma durur.
             IsVisibleChanged += (s, e) =>
             {
+                axisMax = double.NaN;                 // dönüşte ölçek geçişi oynatılmaz
                 if (IsVisible) InvalidateVisual();
                 else { HideTip(); StopFlow(); }
             };
+        }
+
+        // ---- Toplu çizim (4.1) ----
+        // Eskiden her yeni değer (Push ve Push2 ayrı ayrı) kartın tamamını yeniden yerleştirip ızgarayı, eksen yazılarını
+        // ve çizgileri baştan çiziyordu. Artık yeni değer yalnızca ÇİZGİ KATMANINI yeniler; ızgara ve yazılar ancak
+        // ölçek / boyut / tema değişince çizilir. Aynı ölçümde değişen tüm grafikler tek seferde işlenir.
+        static readonly List<LineChart> dirty = new List<LineChart>();
+        static bool flushQueued;
+        bool queued;
+
+        void Queue()
+        {
+            if (queued || !IsVisible) return;         // gizliyse görünür olunca zaten çizilir
+            queued = true;
+            dirty.Add(this);
+            if (flushQueued) return;
+            flushQueued = true;
+            Dispatcher.BeginInvoke(DispatcherPriority.Render, flush);
+        }
+
+        static readonly Action flush = Flush;
+        static void Flush()
+        {
+            flushQueued = false;
+            for (int i = 0; i < dirty.Count; i++)
+            {
+                var c = dirty[i];
+                c.queued = false;
+                if (!c.IsVisible) continue;
+                // Çizgi ve kayma aynı anda başlar (ayrı karelere düşerse çizgi bir an geri sıçrardı)
+                c.StartFlow();
+                if (c.ScaleChanged()) c.InvalidateVisual();
+                else c.DrawNow();
+                if (c.hovering) c.UpdateHover(c.lastMouse);       // veri kaydıkça fare bilgisi de güncellenir
+            }
+            dirty.Clear();
+        }
+
+        double TargetMax()
+        {
+            return AutoMax ? NiceMax(Math.Max(1, Math.Max(MaxOf(vals), MaxOf(vals2)) * 1.15)) : Max;
+        }
+
+        bool ScaleChanged()
+        {
+            return double.IsNaN(axisMax) || TargetMax() != axisMax;
+        }
+
+        // ---- Ölçek geçişi (4.1) ----
+        // Otomatik ölçekte (disk, ağ) üst sınır değişince çizgi bir anda zıplamaz, ~0,25 sn'de yeni ölçeğine oturur.
+        // Eksen yazıları hemen yeni değerlerini alır (rakamlar sayarak değişmez).
+        double axisMax = double.NaN, drawMax = 100, morphFrom, morphT0;
+        bool morphing;
+
+        void SetScale(double target)
+        {
+            if (target == axisMax) return;
+            bool animate = !double.IsNaN(axisMax) && axisMax > 0 && target > 0 && AppSettings.Anim != 0 && IsVisible && ActualWidth >= 180 && vals.Count >= 3;
+            axisMax = target;
+            if (!animate) { drawMax = target; morphing = false; return; }
+            morphFrom = drawMax;
+            morphT0 = Frames.Clock;
+            if (morphing) return;
+            morphing = true;
+            Frames.Add(MorphStep, () => { morphing = false; drawMax = axisMax; });
+        }
+
+        bool MorphStep()
+        {
+            if (!morphing || !IsVisible || double.IsNaN(axisMax)) { morphing = false; if (!double.IsNaN(axisMax)) drawMax = axisMax; return false; }
+            double t = Math.Min(1, (Frames.Now - morphT0) / (260 * AppSettings.AnimSpeed));
+            double u = 1 - t, k = 1 - u * u * u;
+            // Oran üzerinden (logaritmik) ilerler: 1 → 100 gibi büyük değişimlerde de eşit hızda görünür
+            drawMax = t >= 1 ? axisMax : morphFrom * Math.Pow(axisMax / morphFrom, k);
+            DrawNow();
+            if (t < 1) return true;
+            morphing = false;
+            return false;
         }
 
         // ---- Akıcı kayma ----
@@ -371,25 +449,36 @@ namespace Nabiz
 
         void StopFlow()
         {
+            if (!flowTt.HasAnimatedProperties && flowTt.X == 0) return;
             flowTt.BeginAnimation(TranslateTransform.XProperty, null);
             flowTt.X = 0;
         }
 
         void StartFlow()
         {
-            double now = Frames.Clock;
-            double dt = now - pushAt;
-            if (pushAt >= 0 && dt > 150 && dt < 10000) pushMs = pushMs * 0.7 + dt * 0.3;     // ölçüm aralığını öğren
-            pushAt = now;
             double step = plotW / Math.Max(1, capacity - 1);
-            if (!Flow || AppSettings.Anim == 0 || !IsVisible || ActualWidth < 180 || vals.Count < 3 || step < 0.5)
-            {
-                if (flowTt.HasAnimatedProperties || flowTt.X != 0) StopFlow();
-                return;
-            }
-            var an = new DoubleAnimation(step, 0, TimeSpan.FromMilliseconds(Math.Max(150, pushMs * 0.9)));
+            if (!Flow || AppSettings.Anim == 0 || ActualWidth < 180 || vals.Count < 3 || step < 0.5) { StopFlow(); return; }
+            double ms = Math.Max(150, pushMs * 0.9);
+            var an = new DoubleAnimation(step, 0, TimeSpan.FromMilliseconds(ms));
+            Timeline.SetDesiredFrameRate(an, FlowRate(step * labelPpd * 1000 / ms));
             an.Freeze();
             flowTt.BeginAnimation(TranslateTransform.XProperty, an);
+        }
+
+        // Kayma saniyede yalnızca birkaç ekran pikselidir (kart grafiğinde ~6, ayrıntı grafiğinde ~20). 165 Hz ekranda her
+        // kareyi çizmek, çizginin 1/30 piksel oynadığı (gözle görülemeyen) yüzlerce ara kare üretip işlemciyi boşa yoruyordu.
+        // Artık kare hızı harekete göre seçilir: her karede en az 1/4 ekran pikseli ilerler, ekran yenilemesinin tam böleni
+        // olur (titreme yapmaz). Sayfa geçişleri, kaydırma ve diğer animasyonlar ekranın tam hızında kalır.
+        // Ekran kartı hızlandırması olmayan bilgisayarda (uzak masaüstü, sanal makine) her kareyi işlemci çizer: yarı hız yeter.
+        static readonly bool softDraw = (RenderCapability.Tier >> 16) == 0;
+
+        static int FlowRate(double pxPerSec)
+        {
+            int hz = Frames.RefreshHz > 0 ? Frames.RefreshHz : 60;
+            bool half = softDraw || !Frames.Active;
+            double need = Math.Max(half ? 12 : 20, pxPerSec * (half ? 2 : 4));
+            int k = Math.Max(1, (int)(hz / need));
+            return Math.Max(half ? 10 : 15, (int)Math.Ceiling(hz / (double)k));
         }
 
         public void Push(double v)
@@ -401,16 +490,17 @@ namespace Nabiz
                 dropped = vals[n - 1];
                 vals.RemoveRange(0, n);
             }
-            StartFlow();
-            if (IsVisible) InvalidateVisual();
-            if (hovering) Dispatcher.BeginInvoke(new Action(() => { if (hovering) UpdateHover(lastMouse); }));   // veri kaydıkça bilgi de güncellenir
+            double now = Frames.Clock, dt = now - pushAt;
+            if (pushAt >= 0 && dt > 150 && dt < 10000) pushMs = pushMs * 0.7 + dt * 0.3;     // ölçüm aralığını öğren
+            pushAt = now;
+            Queue();
         }
 
         public void Clear()
         {
             vals.Clear();
             vals2.Clear();
-            dropped = dropped2 = double.NaN;
+            dropped = dropped2 = axisMax = double.NaN;
             StopFlow();
             InvalidateVisual();
         }
@@ -420,7 +510,7 @@ namespace Nabiz
             vals.Clear();
             vals.AddRange(source);
             if (vals.Count > capacity) vals.RemoveRange(0, vals.Count - capacity);
-            dropped = double.NaN;
+            dropped = axisMax = double.NaN;
             StopFlow();
             InvalidateVisual();
         }
@@ -442,8 +532,8 @@ namespace Nabiz
             }
             var grid = gridPen;
 
-            double max = Max;
-            if (AutoMax) max = NiceMax(System.Math.Max(1, System.Math.Max(MaxOf(vals), MaxOf(vals2)) * 1.15));
+            double max = TargetMax();
+            SetScale(max);
 
             // 3.18: eksen etiketleri artık çizim alanının İÇİNE yazılmıyor. Solda etiketler için ayrı bir şerit açılır,
             // her etiket kendi çizgisinin tam ortasına hizalanır (%100 üst çizgi, %0 alt çizgi), çizgiler eşit aralıklıdır.
@@ -452,11 +542,12 @@ namespace Nabiz
             plotL = 0; plotT = 0; plotW = w; plotH = h;
             FormattedText[] labels = null;
             var fmt = AxisFormat ?? (!AutoMax && Max == 100 ? PercentFormat : null);
+            double ppd = 1;
+            try { ppd = VisualTreeHelper.GetDpi(this).PixelsPerDip; } catch { }
+            if (fmt == null) labelPpd = ppd;
             if (fmt != null && h >= 80 && w >= 160)
             {
                 if (axisBrush == null) axisBrush = TryFindResource("TextDim") as Brush ?? Brushes.Gray;
-                double ppd = 1;
-                try { ppd = VisualTreeHelper.GetDpi(this).PixelsPerDip; } catch { }
                 // Etiketler yalnızca ölçek, biçim ya da DPI değişince yeniden ölçülür (her saniye 5 x grafik sayısı kadar
                 // yazı ölçümü yapılmasın; çoğu zaman üst sınır aynı kalır)
                 if (labelCache == null || labelMax != max || !ReferenceEquals(labelFmt, fmt) || labelPpd != ppd || !ReferenceEquals(labelBrush, axisBrush))
@@ -506,11 +597,17 @@ namespace Nabiz
                 cg.Freeze();
                 host.Clip = cg;
             }
-            using (var sdc = seriesVis.RenderOpen())
-                DrawSeries(sdc, w, h, max);
+            DrawNow();
         }
 
-        void DrawSeries(DrawingContext dc, double w, double h, double max)
+        // Yalnızca çizgi katmanı (yerleşim ve zemin çizimi olmadan)
+        void DrawNow()
+        {
+            if (plotW < 2 || plotH < 2) return;            // henüz hiç yerleşmedi: OnRender çizer
+            using (var dc = seriesVis.RenderOpen()) DrawSeries(dc, drawMax);
+        }
+
+        void DrawSeries(DrawingContext dc, double max)
         {
             if (vals.Count < 2) return;
 
@@ -530,7 +627,7 @@ namespace Nabiz
 
             // Grafik doluysa düşen son değer bir adım solda çizilir (kayarken sol kenar boş kalmaz)
             bool lead = vals.Count >= capacity && !double.IsNaN(dropped);
-            var pts = ToPoints(vals, w, h, max, buf1, lead ? dropped : double.NaN);
+            var pts = ToPoints(vals, max, buf1, lead ? dropped : double.NaN);
             int off = lead ? 1 : 0;           // fare noktası için kaydırma
 
             if (Fill)
@@ -560,11 +657,11 @@ namespace Nabiz
             {
                 if (pen2 == null)
                 {
-                    pen2 = new Pen(new SolidColorBrush(lineColor2), System.Math.Max(1.5, lineWidth))
+                    pen2 = new Pen(new SolidColorBrush(lineColor2), Math.Max(1.5, lineWidth))
                     { LineJoin = PenLineJoin.Round, DashStyle = new DashStyle(new double[] { 3, 2 }, 0) };
                     pen2.Freeze();
                 }
-                var p2 = ToPoints(vals2, w, h, max, buf2, vals2.Count >= capacity ? dropped2 : double.NaN);
+                var p2 = ToPoints(vals2, max, buf2, vals2.Count >= capacity ? dropped2 : double.NaN);
                 var l2 = new StreamGeometry();
                 using (var c = l2.Open())
                 {
@@ -624,17 +721,17 @@ namespace Nabiz
         // Nokta listeleri her çizimde yeniden ayrılmaz (saniyede onlarca grafik çiziliyor)
         readonly List<Point> buf1 = new List<Point>(64), buf2 = new List<Point>(64);
 
-        List<Point> ToPoints(List<double> src, double w, double h, double max, List<Point> pts, double lead)
+        List<Point> ToPoints(List<double> src, double max, List<Point> pts, double lead)
         {
             pts.Clear();
             int n = src.Count;
             double step = plotW / (capacity - 1);
             if (!double.IsNaN(lead))
-                pts.Add(new Point(plotL + plotW - step * n, plotT + plotH - System.Math.Min(lead, max) / max * plotH));
+                pts.Add(new Point(plotL + plotW - step * n, plotT + plotH - Math.Min(lead, max) / max * plotH));
             for (int i = 0; i < n; i++)
             {
                 double x = plotL + plotW - step * (n - 1 - i);
-                double y = plotT + plotH - System.Math.Min(src[i], max) / max * plotH;
+                double y = plotT + plotH - Math.Min(src[i], max) / max * plotH;
                 pts.Add(new Point(x, y));
             }
             return pts;

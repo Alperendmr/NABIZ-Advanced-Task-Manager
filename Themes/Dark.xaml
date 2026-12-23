@@ -1,0 +1,95 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <SolidColorBrush x:Key="Bg" Color="#0D1117"/>
+    <SolidColorBrush x:Key="SideBg" Color="#0F141B"/>
+    <SolidColorBrush x:Key="CardBg" Color="#151C27"/>
+    <SolidColorBrush x:Key="CardBorder" Color="#232D3D"/>
+    <SolidColorBrush x:Key="CardHover" Color="#18212E"/>
+    <SolidColorBrush x:Key="CardHoverBorder" Color="#4F7CC8"/>
+    <SolidColorBrush x:Key="TextStrong" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Text" Color="#E6EDF3"/>
+    <SolidColorBrush x:Key="Text2" Color="#9FB0C3"/>
+    <SolidColorBrush x:Key="TextDim" Color="#6E7B8B"/>
+    <SolidColorBrush x:Key="TextFaint" Color="#5B6776"/>
+    <SolidColorBrush x:Key="Accent" Color="#4FC3F7"/>
+    <SolidColorBrush x:Key="AccentSoft" Color="#1E3A6E"/>
+    <SolidColorBrush x:Key="AccentOn" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="RowHover" Color="#192537"/>
+    <SolidColorBrush x:Key="GridBg" Color="#121A25"/>
+    <SolidColorBrush x:Key="HeaderBg" Color="#0E141D"/>
+    <SolidColorBrush x:Key="HeaderFg" Color="#9AA8BA"/>
+    <!-- Sütun başlıkları arasındaki ince ayırıcı çizgi -->
+    <SolidColorBrush x:Key="HeaderSep" Color="#2E3A4D"/>
+    <!-- Kullanım çubuklarının zemini (yarı saydam: kart, satır ve vurgu zemininde de seçilir) -->
+    <SolidColorBrush x:Key="BarTrack" Color="#3A8FA3BF"/>
+    <SolidColorBrush x:Key="GridLine" Color="#1A2433"/>
+    <SolidColorBrush x:Key="BtnBg" Color="#263041"/>
+    <SolidColorBrush x:Key="BtnFg" Color="#E6EDF3"/>
+    <!-- Düğmenin üzerine gelince / basılınca üstüne binen ince katman -->
+    <SolidColorBrush x:Key="BtnHover" Color="#1CFFFFFF"/>
+    <SolidColorBrush x:Key="BtnPress" Color="#38000000"/>
+    <SolidColorBrush x:Key="InputBg" Color="#151C27"/>
+    <SolidColorBrush x:Key="InputBorder" Color="#2C3A4F"/>
+    <SolidColorBrush x:Key="MenuBg" Color="#1A2230"/>
+    <SolidColorBrush x:Key="MenuBorder" Color="#3A4D6B"/>
+    <SolidColorBrush x:Key="MenuHover" Color="#2B4C8C"/>
+    <SolidColorBrush x:Key="MenuSep" Color="#2E3B50"/>
+    <SolidColorBrush x:Key="ThumbBg" Color="#3D4A5E"/>
+    <SolidColorBrush x:Key="ThumbHover" Color="#5B7BB0"/>
+    <SolidColorBrush x:Key="NavText" Color="#AAB8C8"/>
+    <SolidColorBrush x:Key="NavHover" Color="#1B2432"/>
+    <SolidColorBrush x:Key="NavChecked" Color="#22406F"/>
+    <SolidColorBrush x:Key="SelBar" Color="#121A26"/>
+    <SolidColorBrush x:Key="SelBarBorder" Color="#2B4C8C"/>
+    <SolidColorBrush x:Key="ChartGrid" Color="#22FFFFFF"/>
+    <SolidColorBrush x:Key="CoreTile" Color="#0E141D"/>
+    <SolidColorBrush x:Key="Danger" Color="#E5484D"/>
+    <SolidColorBrush x:Key="AccentBtnBg" Color="#3B82F6"/>
+    <SolidColorBrush x:Key="GreenBtnBg" Color="#16A37F"/>
+    <SolidColorBrush x:Key="cCpu" Color="#4FC3F7"/>
+    <SolidColorBrush x:Key="cRam" Color="#A78BFA"/>
+    <SolidColorBrush x:Key="cDisk" Color="#34D399"/>
+    <SolidColorBrush x:Key="cNet" Color="#FBBF24"/>
+    <!-- İkinci seriler: disk yazma, ağ yükleme -->
+    <SolidColorBrush x:Key="cDisk2" Color="#F472B6"/>
+    <SolidColorBrush x:Key="cCpu2" Color="#1E88C8"/>
+    <SolidColorBrush x:Key="cNet2" Color="#38BDF8"/>
+    <SolidColorBrush x:Key="cGpu" Color="#FB923C"/>
+    <SolidColorBrush x:Key="cSvc" Color="#F472B6"/>
+    <SolidColorBrush x:Key="cUser" Color="#60A5FA"/>
+    <SolidColorBrush x:Key="cHist" Color="#2DD4BF"/>
+    <SolidColorBrush x:Key="cSet" Color="#94A3B8"/>
+    <SolidColorBrush x:Key="hDim" Color="#6E7B8B"/>
+    <SolidColorBrush x:Key="hGreen" Color="#34D399"/>
+    <SolidColorBrush x:Key="hAmber" Color="#FBBF24"/>
+    <SolidColorBrush x:Key="hRed" Color="#FF6B6B"/>
+    <SolidColorBrush x:Key="hPurple" Color="#A78BFA"/>
+
+    <!-- Sütun rolü renkleri (her sütun türü farklı renkte) -->
+    <!-- Sayfa başlıkları: tek renk (her harf aynı), güçlü yazı renginin vurguya çok hafif çalan tonu -->
+    <SolidColorBrush x:Key="TitleFg" Color="#EAF2FF"/>
+    <SolidColorBrush x:Key="vUser" Color="#C4B5FD"/>
+    <SolidColorBrush x:Key="vThread" Color="#93C5FD"/>
+    <SolidColorBrush x:Key="vHandle" Color="#F9A8D4"/>
+    <SolidColorBrush x:Key="vPrio" Color="#5EEAD4"/>
+    <SolidColorBrush x:Key="vNet" Color="#FCD34D"/>
+    <SolidColorBrush x:Key="vGpu" Color="#FDBA74"/>
+    <SolidColorBrush x:Key="vType" Color="#A5B4FC"/>
+    <SolidColorBrush x:Key="vMisc" Color="#B8C4D6"/>
+    <SolidColorBrush x:Key="vStatus" Color="#6EE7B7"/>
+    <SolidColorBrush x:Key="TreeLine" Color="#4B5B73"/>
+    <SolidColorBrush x:Key="TreeBadgeBg" Color="#243349"/>
+    <SolidColorBrush x:Key="ChildBg" Color="#10161F"/>
+    <SolidColorBrush x:Key="pTcp" Color="#FBBF24"/>
+    <SolidColorBrush x:Key="pUdp" Color="#34D399"/>
+    <SolidColorBrush x:Key="pTcp6" Color="#38BDF8"/>
+    <SolidColorBrush x:Key="pUdp6" Color="#C084FC"/>
+    <SolidColorBrush x:Key="DetailBg" Color="#0F1722"/>
+
+    <!-- Sistem seçim renkleri -->
+    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#1E3A6E"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#1E3A6E"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="#FFFFFF"/>
+</ResourceDictionary>

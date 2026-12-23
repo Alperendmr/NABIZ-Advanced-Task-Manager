@@ -70,7 +70,7 @@ namespace Nabiz
             Invalidate();
         }
 
-        static bool SystemUsesLight()
+        internal static bool SystemUsesLight()
         {
             try
             {
@@ -184,28 +184,24 @@ namespace Nabiz
     // Simge bulunamazsa uygulamanın baş harfinden renkli bir simge çizilir; böylece hiçbir satır simgesiz kalmaz.
     public static class Icons
     {
-        static readonly ConcurrentDictionary<string, ImageSource> cache = new ConcurrentDictionary<string, ImageSource>();
-
-        public static ImageSource Get(string path)
-        {
-            return Get(path, null);
-        }
+        // 4.1: önce önbelleğe bakılır. Eskiden her istekte (saniyede yüzlerce) önce diskte dosya var mı diye soruluyor ve yol
+        // küçük harfe çevriliyordu.
+        static readonly ConcurrentDictionary<string, ImageSource> byPath = new ConcurrentDictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
+        static readonly ConcurrentDictionary<string, ImageSource> byName = new ConcurrentDictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
 
         public static ImageSource Get(string path, string name)
         {
-            if (path == null) path = "";
-            bool exists = false;
-            try { exists = path.Length > 0 && File.Exists(path); } catch { }
-            string key = exists ? path.ToLowerInvariant() : "name:" + (name ?? "").ToLowerInvariant();
             ImageSource ic;
-            if (cache.TryGetValue(key, out ic)) return ic;
-
-            ic = null;
-            if (exists) ic = FromExe(path);
-            if (ic == null && !exists && string.IsNullOrEmpty(name)) ic = Generic();
-            if (ic == null) ic = Badge(name);
-            cache[key] = ic;
-            return ic;
+            if (!string.IsNullOrEmpty(path))
+            {
+                if (byPath.TryGetValue(path, out ic)) return ic;
+                bool exists = false;
+                try { exists = File.Exists(path); } catch { }
+                if (exists) return byPath[path] = FromExe(path) ?? Badge(name);
+            }
+            if (name == null) name = "";
+            if (byName.TryGetValue(name, out ic)) return ic;
+            return byName[name] = (name.Length == 0 ? Generic() : null) ?? Badge(name);
         }
 
         static ImageSource FromExe(string path)
@@ -221,6 +217,9 @@ namespace Nabiz
                 }
             }
             catch { }
+            // 4.1: Mağaza uygulamalarının (Hesap Makinesi, Ayarlar, Fotoğraflar ...) exe dosyasında simge yoktur; logosu paketindedir
+            var pk = PackageIcon(path);
+            if (pk != null) return pk;
             try
             {
                 var fi = new Native.SHFILEINFO();
@@ -233,6 +232,57 @@ namespace Nabiz
             }
             catch { }
             return null;
+        }
+
+        static ImageSource PackageIcon(string path)
+        {
+            if (path.IndexOf(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase) < 0 && path.IndexOf(@"\SystemApps\", StringComparison.OrdinalIgnoreCase) < 0) return null;
+            try
+            {
+                // Paket klasörü: exe'nin bulunduğu klasörden yukarı doğru, AppxManifest.xml olan ilk klasör
+                string dir = Path.GetDirectoryName(path);
+                for (int i = 0; i < 5 && dir != null && !File.Exists(Path.Combine(dir, "AppxManifest.xml")); i++) dir = Path.GetDirectoryName(dir);
+                if (dir == null || !File.Exists(Path.Combine(dir, "AppxManifest.xml"))) return null;
+                string rel = Path.GetRelativePath(dir, path), logo = null, any = null;
+                bool mine = false;
+                using (var x = System.Xml.XmlReader.Create(Path.Combine(dir, "AppxManifest.xml")))
+                    while (logo == null && x.Read())
+                    {
+                        if (x.NodeType != System.Xml.XmlNodeType.Element) continue;
+                        if (x.LocalName == "Application") mine = string.Equals((x.GetAttribute("Executable") ?? "").Replace('/', '\\'), rel, StringComparison.OrdinalIgnoreCase);
+                        else if (x.LocalName == "VisualElements")
+                        {
+                            string l = x.GetAttribute("Square44x44Logo") ?? x.GetAttribute("Square30x30Logo") ?? x.GetAttribute("Square150x150Logo");
+                            if (mine) logo = l;
+                            if (any == null) any = l;
+                        }
+                    }
+                logo = logo ?? any;
+                if (string.IsNullOrEmpty(logo)) return null;
+                // "Assets\Logo.png" → gerçek dosyalar: Logo.targetsize-32_altform-unplated.png, Logo.scale-200.png ...
+                string full = Path.Combine(dir, logo), ld = Path.GetDirectoryName(full), ln = Path.GetFileNameWithoutExtension(full);
+                string best = null;
+                int bs = -1;
+                foreach (string f in Directory.EnumerateFiles(ld, ln + "*.png"))
+                {
+                    string q = Path.GetFileNameWithoutExtension(f).Substring(ln.Length).ToLowerInvariant();
+                    if (q.Contains("contrast-") || (q.Length > 0 && q[0] != '.')) continue;
+                    int sc = (q.Contains("targetsize-32") ? 40 : q.Contains("targetsize-24") ? 34 : q.Contains("targetsize-48") ? 32 : q.Contains("targetsize-16") ? 30 : q.Contains("targetsize-") ? 20
+                        : q.Contains("scale-100") ? 14 : q.Contains("scale-") ? 12 : 10) + (q.Contains("altform-unplated") ? 5 : q.Contains("altform-") ? -5 : 0);
+                    if (sc > bs) { bs = sc; best = f; }
+                }
+                if (best == null) return null;
+                var bi = new BitmapImage();
+                bi.BeginInit();
+                bi.CacheOption = BitmapCacheOption.OnLoad;
+                bi.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+                bi.DecodePixelWidth = 32;
+                bi.UriSource = new Uri(best);
+                bi.EndInit();
+                bi.Freeze();
+                return bi;
+            }
+            catch { return null; }
         }
 
         // Windows'un genel "uygulama" simgesi

@@ -57,7 +57,6 @@ namespace Nabiz
         public static extern bool GetPerformanceInfo(out PERFORMANCE_INFORMATION pi, int size);
 
         // ---- İşlem bilgileri (hata fırlatmadan, hızlı) ----
-        public const uint PROCESS_QUERY_INFORMATION = 0x0400;
         public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
         public const uint PROCESS_SET_INFORMATION = 0x0200;
 
@@ -68,31 +67,12 @@ namespace Nabiz
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool CloseHandle(IntPtr handle);
 
-        [DllImport("kernel32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool GetProcessTimes(IntPtr h, out long create, out long exit, out long kernel, out long user);
-
         [DllImport("kernel32.dll")]
         public static extern uint GetPriorityClass(IntPtr h);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool SetPriorityClass(IntPtr h, uint priorityClass);
-
-        [StructLayout(LayoutKind.Sequential)]
-        public struct IO_COUNTERS
-        {
-            public ulong ReadOperationCount;
-            public ulong WriteOperationCount;
-            public ulong OtherOperationCount;
-            public ulong ReadTransferCount;
-            public ulong WriteTransferCount;
-            public ulong OtherTransferCount;
-        }
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool GetProcessIoCounters(IntPtr hProcess, out IO_COUNTERS counters);
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
@@ -122,6 +102,22 @@ namespace Nabiz
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
 
+        [DllImport("advapi32.dll", SetLastError = true)]
+        static extern bool GetTokenInformation(IntPtr token, int cls, out int info, int len, out int ret);
+
+        // İşlem yönetici izniyle mi çalışıyor? (okunamazsa hayır)
+        public static bool IsElevated(IntPtr process)
+        {
+            IntPtr tok;
+            if (!OpenProcessToken(process, 0x0008, out tok)) return false;          // TOKEN_QUERY
+            try
+            {
+                int on, n;
+                return GetTokenInformation(tok, 20, out on, 4, out n) && on != 0;     // TokenElevation
+            }
+            finally { CloseHandle(tok); }
+        }
+
         public static string GetProcessUser(IntPtr hProc)
         {
             IntPtr tok = IntPtr.Zero;
@@ -148,53 +144,68 @@ namespace Nabiz
         [DllImport("ntdll.dll")]
         public static extern int NtQuerySystemInformation(int infoClass, IntPtr buffer, int length, out int returnLength);
 
-        // Her çekirdek için (boşta süresi, toplam süre) döndürür
-        public static bool GetPerCoreTimes(int cores, out long[] idle, out long[] total)
+        [DllImport("ntdll.dll")]
+        static extern int NtQuerySystemInformationEx(int infoClass, ref ushort group, int groupLen, IntPtr buffer, int length, out int returnLength);
+        [DllImport("kernel32.dll")]
+        static extern ushort GetActiveProcessorGroupCount();
+
+        // Her çekirdek için (boşta süresi, toplam süre). Dizileri çağıran verir (her saniye yeni dizi / tampon ayrılmaz).
+        // 4.1: 64'ten çok mantıksal işlemcili bilgisayarlarda Windows çekirdekleri gruplara ayırır; tek çağrı yalnızca bir
+        // grubu verir, kalan çekirdekler çöp değer gösteriyordu. Artık her grup ayrı sorulur.
+        static IntPtr coreBuf;
+        static int coreBufSize;
+        public static bool GetPerCoreTimes(long[] idle, long[] total)
         {
-            idle = null;
-            total = null;
             const int entry = 48; // SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION boyutu
-            int size = entry * cores;
-            IntPtr buf = Marshal.AllocHGlobal(size);
-            try
+            int cores = Math.Min(idle.Length, total.Length), size = entry * Math.Max(cores, 64);
+            if (coreBufSize < size)
             {
-                int ret;
-                if (NtQuerySystemInformation(8, buf, size, out ret) != 0) return false;
-                idle = new long[cores];
-                total = new long[cores];
-                for (int i = 0; i < cores; i++)
+                if (coreBuf != IntPtr.Zero) Marshal.FreeHGlobal(coreBuf);
+                coreBuf = Marshal.AllocHGlobal(size);
+                coreBufSize = size;
+            }
+            int groups = 1;
+            if (cores > 64) try { groups = Math.Max((ushort)1, GetActiveProcessorGroupCount()); } catch { }
+            int done = 0;
+            for (ushort g = 0; g < groups && done < cores; g++)
+            {
+                int ret, st;
+                if (groups == 1) st = NtQuerySystemInformation(8, coreBuf, entry * Math.Min(cores, 64), out ret);
+                else { ushort gr = g; st = NtQuerySystemInformationEx(8, ref gr, 2, coreBuf, coreBufSize, out ret); }
+                if (st != 0) { if (done == 0) return false; break; }
+                int n = Math.Min(ret / entry, cores - done);
+                for (int i = 0; i < n; i++, done++)
                 {
-                    long id = Marshal.ReadInt64(buf, i * entry);
-                    long k = Marshal.ReadInt64(buf, i * entry + 8);
-                    long u = Marshal.ReadInt64(buf, i * entry + 16);
-                    idle[i] = id;
-                    total[i] = k + u; // kernel süresi boşta süresini de içerir
+                    idle[done] = Marshal.ReadInt64(coreBuf, i * entry);
+                    // çekirdek (kernel) süresi boşta süresini de içerir
+                    total[done] = Marshal.ReadInt64(coreBuf, i * entry + 8) + Marshal.ReadInt64(coreBuf, i * entry + 16);
                 }
-                return true;
             }
-            finally
-            {
-                Marshal.FreeHGlobal(buf);
-            }
+            return done > 0;
         }
 
-        // ---- Anlık işlemci hızı (MHz) ----
+        // ---- İşlemci hızı (MHz): taban (en yüksek anma hızı) ve Windows'un bildirdiği anlık değer ----
         [DllImport("powrprof.dll")]
         public static extern uint CallNtPowerInformation(int level, IntPtr input, int inLen, IntPtr output, int outLen);
 
-        public static double GetCpuCurrentMhz(int cores)
+        static IntPtr mhzBuf;
+        public static bool CpuMhz(int cores, out double max, out double cur)
         {
-            IntPtr buf = Marshal.AllocHGlobal(24 * cores);
+            max = cur = 0;
             try
             {
-                // 11 = ProcessorInformation, her çekirdek için 6 adet uint
-                if (CallNtPowerInformation(11, IntPtr.Zero, 0, buf, 24 * cores) != 0) return 0;
-                double sum = 0;
-                for (int i = 0; i < cores; i++) sum += (uint)Marshal.ReadInt32(buf, i * 24 + 8);
-                return sum / cores;
+                if (mhzBuf == IntPtr.Zero) mhzBuf = Marshal.AllocHGlobal(24 * cores);
+                // 11 = ProcessorInformation; çekirdek başına 6 uint: numara, MaxMhz, CurrentMhz, MhzLimit ...
+                if (CallNtPowerInformation(11, IntPtr.Zero, 0, mhzBuf, 24 * cores) != 0) return false;
+                for (int i = 0; i < cores; i++)
+                {
+                    max += (uint)Marshal.ReadInt32(mhzBuf, i * 24 + 4);
+                    cur += (uint)Marshal.ReadInt32(mhzBuf, i * 24 + 8);
+                }
+                max /= cores; cur /= cores;
+                return cur > 0 || max > 0;
             }
-            catch { return 0; }
-            finally { Marshal.FreeHGlobal(buf); }
+            catch { return false; }
         }
 
         // ---- Duraklat / devam ettir ----
@@ -236,38 +247,6 @@ namespace Nabiz
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS status);
 
-        // ---- Tutamaç sayısı ----
-        [DllImport("kernel32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool GetProcessHandleCount(IntPtr h, out uint count);
-
-        // ---- Üst işlem (ağaç görünümü için) ----
-        [StructLayout(LayoutKind.Sequential)]
-        public struct PROCESS_BASIC_INFORMATION
-        {
-            public IntPtr ExitStatus;
-            public IntPtr PebBaseAddress;
-            public IntPtr AffinityMask;
-            public IntPtr BasePriority;
-            public IntPtr UniqueProcessId;
-            public IntPtr InheritedFromUniqueProcessId;
-        }
-
-        [DllImport("ntdll.dll")]
-        public static extern int NtQueryInformationProcess(IntPtr h, int cls, ref PROCESS_BASIC_INFORMATION pbi, int size, out int ret);
-
-        public static int GetParentPid(IntPtr h)
-        {
-            try
-            {
-                var pbi = new PROCESS_BASIC_INFORMATION();
-                int ret;
-                if (NtQueryInformationProcess(h, 0, ref pbi, Marshal.SizeOf(typeof(PROCESS_BASIC_INFORMATION)), out ret) != 0) return 0;
-                return (int)pbi.InheritedFromUniqueProcessId.ToInt64();
-            }
-            catch { return 0; }
-        }
-
         [DllImport("kernel32.dll", EntryPoint = "K32EmptyWorkingSet")]
         public static extern bool EmptyWorkingSet(IntPtr hProcess);
 
@@ -277,6 +256,8 @@ namespace Nabiz
         // ---- Tüm işlemler tek sistem çağrısıyla (Görev Yöneticisi'nin yöntemi) ----
         // Process.GetProcesses her saniye yüzlerce nesne ve büyük bir yönetilen tampon üretiyordu (bellek şişmesi).
         // Burada tek bir yönetilmeyen tampon yeniden kullanılır; CPU süresi, G/Ç, bellek, tutamaç ve üst işlem doğrudan okunur.
+        // 4.1: SysProc nesneleri ve liste de yeniden kullanılır. Dönen liste yalnızca bir sonraki çağrıya kadar geçerlidir
+        // (tek çağıran: ölçüm döngüsü).
         public sealed class SysProc
         {
             public int Pid, Parent, Threads, Handles, Session, BasePriority;
@@ -284,11 +265,13 @@ namespace Nabiz
             public long Created, CpuTicks;
             public long WorkingSet, PrivateWs, PeakWs, PrivateBytes;
             public ulong Read, Write;
+            public bool Suspended;          // tüm iş parçacıkları askıda (Windows'un dondurduğu Mağaza uygulamaları, elle duraklatılanlar)
         }
 
         static IntPtr spBuf = IntPtr.Zero;
         static int spSize;
         static readonly object spLock = new object();
+        static readonly System.Collections.Generic.List<SysProc> spList = new System.Collections.Generic.List<SysProc>(400), spPool = new System.Collections.Generic.List<SysProc>(400);
         static readonly System.Collections.Generic.Dictionary<string, string> nameCache = new System.Collections.Generic.Dictionary<string, string>();
         static readonly System.Collections.Generic.Dictionary<(int, long), string> pidName = new System.Collections.Generic.Dictionary<(int, long), string>();
 
@@ -312,10 +295,11 @@ namespace Nabiz
             return res;
         }
 
-        public static System.Collections.Generic.List<SysProc> SysProcs()
+        public static unsafe System.Collections.Generic.List<SysProc> SysProcs()
         {
-            if (IntPtr.Size != 8) return new System.Collections.Generic.List<SysProc>();   // alan konumları 64 bit içindir
-            var res = new System.Collections.Generic.List<SysProc>(400);
+            var res = spList;
+            res.Clear();
+            if (IntPtr.Size != 8) return res;                                        // alan konumları 64 bit içindir
             lock (spLock)
             {
                 if (spBuf == IntPtr.Zero) { spSize = 1 << 20; spBuf = Marshal.AllocHGlobal(spSize); }
@@ -331,37 +315,45 @@ namespace Nabiz
                 if (st != 0) return res;
 
                 // SYSTEM_PROCESS_INFORMATION (64 bit) alan konumları
-                long off = 0;
+                byte* e = (byte*)spBuf;
                 while (true)
                 {
-                    IntPtr e = new IntPtr(spBuf.ToInt64() + off);
-                    int next = Marshal.ReadInt32(e, 0);
-                    var sp = new SysProc
+                    int next = *(int*)e, idx = res.Count;
+                    SysProc sp;
+                    if (idx < spPool.Count) sp = spPool[idx];
+                    else spPool.Add(sp = new SysProc());
+                    sp.Threads = *(int*)(e + 4);
+                    sp.PrivateWs = *(long*)(e + 8);
+                    sp.Created = *(long*)(e + 32);
+                    sp.CpuTicks = *(long*)(e + 40) + *(long*)(e + 48);
+                    sp.BasePriority = *(int*)(e + 72);
+                    sp.Pid = (int)*(long*)(e + 80);
+                    sp.Parent = (int)*(long*)(e + 88);
+                    sp.Handles = *(int*)(e + 96);
+                    sp.Session = *(int*)(e + 100);
+                    sp.PeakWs = *(long*)(e + 136);
+                    sp.WorkingSet = *(long*)(e + 144);
+                    sp.PrivateBytes = *(long*)(e + 200);
+                    sp.Read = *(ulong*)(e + 232);
+                    sp.Write = *(ulong*)(e + 240);
+                    // Kayıttan hemen sonra iş parçacıkları gelir (256. bayttan, her biri 80 bayt): durum 5 = bekliyor,
+                    // bekleme nedeni 5 = askıda. Hepsi askıdaysa işlem dondurulmuştur (ilk uyanık parçacıkta aramayı bırakır).
+                    int tn = sp.Threads;
+                    bool susp = tn > 0 && (next == 0 || next >= 256 + tn * 80);
+                    for (int t = 0; susp && t < tn; t++)
                     {
-                        Threads = Marshal.ReadInt32(e, 4),
-                        PrivateWs = Marshal.ReadInt64(e, 8),
-                        Created = Marshal.ReadInt64(e, 32),
-                        CpuTicks = Marshal.ReadInt64(e, 40) + Marshal.ReadInt64(e, 48),
-                        BasePriority = Marshal.ReadInt32(e, 72),
-                        Pid = (int)Marshal.ReadIntPtr(e, 80).ToInt64(),
-                        Parent = (int)Marshal.ReadIntPtr(e, 88).ToInt64(),
-                        Handles = Marshal.ReadInt32(e, 96),
-                        Session = Marshal.ReadInt32(e, 100),
-                        PeakWs = Marshal.ReadIntPtr(e, 136).ToInt64(),
-                        WorkingSet = Marshal.ReadIntPtr(e, 144).ToInt64(),
-                        PrivateBytes = Marshal.ReadIntPtr(e, 200).ToInt64(),
-                        Read = (ulong)Marshal.ReadInt64(e, 232),
-                        Write = (ulong)Marshal.ReadInt64(e, 240)
-                    };
-                    // 4.0: ad, işlem kimliği + başlangıç zamanı başına bir kez okunur (aynı işlemin adı değişmez);
-                    // eskiden her saniye her işlem için yeni bir metin oluşturuluyordu
+                        byte* th = e + 256 + t * 80;
+                        if (*(uint*)(th + 68) != 5 || *(uint*)(th + 72) != 5) susp = false;
+                    }
+                    sp.Suspended = susp;
+                    // Ad, işlem kimliği + başlangıç zamanı başına bir kez okunur (aynı işlemin adı değişmez)
                     string nm;
                     var pk = (sp.Pid, sp.Created);
                     if (!pidName.TryGetValue(pk, out nm))
                     {
-                        int len = Marshal.ReadInt16(e, 56) & 0xFFFF;
-                        IntPtr nb = Marshal.ReadIntPtr(e, 64);
-                        string raw = len > 0 && nb != IntPtr.Zero ? Marshal.PtrToStringUni(nb, len / 2) : (sp.Pid == 4 ? "System" : sp.Pid == 0 ? "Idle" : "");
+                        int len = *(ushort*)(e + 56);
+                        char* nb = *(char**)(e + 64);
+                        string raw = len > 0 && nb != null ? new string(nb, 0, len / 2) : (sp.Pid == 4 ? "System" : sp.Pid == 0 ? "Idle" : "");
                         // "chrome.exe" → "chrome" (Process.ProcessName ile aynı); dizeler önbellekten tekrar kullanılır
                         if (!nameCache.TryGetValue(raw, out nm))
                         {
@@ -375,56 +367,10 @@ namespace Nabiz
                     sp.Name = nm;
                     res.Add(sp);
                     if (next == 0) break;
-                    off += next;
+                    e += next;
                 }
             }
             return res;
-        }
-
-        // ---- Tüm işlemlerin üst işlemi ve iş parçacığı sayısı (tek çağrıda, erişim izni gerekmez) ----
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        public struct PROCESSENTRY32W
-        {
-            public uint dwSize;
-            public uint cntUsage;
-            public uint th32ProcessID;
-            public IntPtr th32DefaultHeapID;
-            public uint th32ModuleID;
-            public uint cntThreads;
-            public uint th32ParentProcessID;
-            public int pcPriClassBase;
-            public uint dwFlags;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
-            public string szExeFile;
-        }
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint pid);
-
-        [DllImport("kernel32.dll", EntryPoint = "Process32FirstW", CharSet = CharSet.Unicode, SetLastError = true)]
-        static extern bool Process32First(IntPtr snapshot, ref PROCESSENTRY32W entry);
-
-        [DllImport("kernel32.dll", EntryPoint = "Process32NextW", CharSet = CharSet.Unicode, SetLastError = true)]
-        static extern bool Process32Next(IntPtr snapshot, ref PROCESSENTRY32W entry);
-
-        // PID -> { iş parçacığı sayısı, üst işlem PID }
-        public static System.Collections.Generic.Dictionary<int, int[]> ProcTable()
-        {
-            var d = new System.Collections.Generic.Dictionary<int, int[]>();
-            IntPtr snap = CreateToolhelp32Snapshot(2, 0);       // TH32CS_SNAPPROCESS
-            if (snap == IntPtr.Zero || snap == new IntPtr(-1)) return d;
-            try
-            {
-                var e = new PROCESSENTRY32W { dwSize = (uint)Marshal.SizeOf(typeof(PROCESSENTRY32W)) };
-                if (Process32First(snap, ref e))
-                {
-                    do { d[(int)e.th32ProcessID] = new[] { (int)e.cntThreads, (int)e.th32ParentProcessID }; }
-                    while (Process32Next(snap, ref e));
-                }
-            }
-            catch { }
-            finally { CloseHandle(snap); }
-            return d;
         }
 
         // ---- Ağ bağlantı tabloları (netstat çalıştırmadan, dil ayarından bağımsız) ----
@@ -662,12 +608,6 @@ namespace Nabiz
         [DllImport("user32.dll")]
         public static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);
 
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        public static extern int GetWindowText(IntPtr hWnd, StringBuilder sb, int max);
-
-        [DllImport("user32.dll")]
-        public static extern int GetWindowTextLength(IntPtr hWnd);
-
         [DllImport("user32.dll")]
         public static extern int GetWindowLong(IntPtr hWnd, int index);
 
@@ -706,33 +646,89 @@ namespace Nabiz
         {
             public IntPtr Hwnd;
             public string Title;
+            public bool Hung;                // pencere birkaç saniyedir iletilere yanıt vermiyor
+            public int Seen, Pid;
         }
 
-        // Görünür, sahipsiz, başlıklı üst düzey pencereler: işlem kimliğine göre
+        [DllImport("user32.dll")]
+        static extern bool IsHungAppWindow(IntPtr h);
+        [DllImport("user32.dll", EntryPoint = "GetClassNameW", CharSet = CharSet.Unicode)]
+        static extern unsafe int GetClassNameRaw(IntPtr h, char* buf, int max);
+        // GetWindowText, NABIZ'in kendi pencerelerinde arayüz iş parçacığına ileti gönderip yanıt bekler (arayüz meşgulse ölçüm de
+        // bekler); bu sürüm başlığı doğrudan okur, hiç beklemez.
+        [DllImport("user32.dll", EntryPoint = "InternalGetWindowText", CharSet = CharSet.Unicode)]
+        static extern unsafe int GetWindowTextRaw(IntPtr h, char* buf, int max);
+        [DllImport("user32.dll", EntryPoint = "FindWindowExW", CharSet = CharSet.Unicode)]
+        static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+
+        // Görünür, sahipsiz, başlıklı üst düzey pencereler: işlem kimliğine göre.
+        // 4.1:  • Pencere bilgileri hatırlanır; başlık değişmediyse yeni metin oluşturulmaz (saniyede bir çağrılır).
+        //       • Mağaza uygulamalarının (Hesap Makinesi, Ayarlar, Fotoğraflar ...) penceresi Windows'ta ortak
+        //         "ApplicationFrameHost" işlemine aittir; uygulamanın kendisi içteki "CoreWindow"dadır. Eskiden bu uygulamalar
+        //         listede penceresiz "arka plan" işlemi gibi görünüyor, pencere hep ApplicationFrameHost'a yazılıyordu.
+        //       • Yanıt vermeyen pencereler işaretlenir.
+        static readonly System.Collections.Generic.Dictionary<IntPtr, WinInfo> winCache = new System.Collections.Generic.Dictionary<IntPtr, WinInfo>();
+        static readonly System.Collections.Generic.Dictionary<int, WinInfo> winRes = new System.Collections.Generic.Dictionary<int, WinInfo>();
+        static int winTick;
+        static readonly EnumWindowsProc winProc = OnWindow;
+
+        // Dönen sözlük bir sonraki çağrıya kadar geçerlidir (tek çağıran: ölçüm döngüsü)
         public static System.Collections.Generic.Dictionary<int, WinInfo> VisibleWindows()
         {
-            var d = new System.Collections.Generic.Dictionary<int, WinInfo>();
-            EnumWindows((h, l) =>
+            winRes.Clear();
+            winTick++;
+            EnumWindows(winProc, IntPtr.Zero);
+            if (winCache.Count > winRes.Count + 64)
             {
-                try
+                var gone = new System.Collections.Generic.List<IntPtr>();
+                foreach (var kv in winCache) if (kv.Value.Seen != winTick) gone.Add(kv.Key);
+                foreach (var h in gone) winCache.Remove(h);
+            }
+            return winRes;
+        }
+
+        static unsafe bool OnWindow(IntPtr h, IntPtr l)
+        {
+            try
+            {
+                if (!IsWindowVisible(h)) return true;
+                if (GetWindow(h, 4) != IntPtr.Zero) return true;          // sahibi olan pencereleri atla
+                if ((GetWindowLong(h, -20) & 0x80) != 0) return true;     // araç pencereleri
+                const int max = 512;
+                char* b = stackalloc char[max];
+                int len = GetWindowTextRaw(h, b, max);
+                if (len <= 0) return true;
+                int cloaked;
+                if (DwmGetWindowAttribute(h, 14, out cloaked, 4) == 0 && cloaked != 0) return true;
+                WinInfo w;
+                if (!winCache.TryGetValue(h, out w))
                 {
-                    if (!IsWindowVisible(h)) return true;
-                    if (GetWindow(h, 4) != IntPtr.Zero) return true;          // sahibi olan pencereleri atla
-                    if ((GetWindowLong(h, -20) & 0x80) != 0) return true;     // araç pencereleri
-                    int len = GetWindowTextLength(h);
-                    if (len <= 0) return true;
-                    int cloaked;
-                    if (DwmGetWindowAttribute(h, 14, out cloaked, 4) == 0 && cloaked != 0) return true;
-                    var sb = new StringBuilder(len + 1);
-                    GetWindowText(h, sb, sb.Capacity);
-                    uint pid;
-                    GetWindowThreadProcessId(h, out pid);
-                    if (!d.ContainsKey((int)pid)) d[(int)pid] = new WinInfo { Hwnd = h, Title = sb.ToString() };
+                    w = new WinInfo { Hwnd = h };
+                    winCache[h] = w;
                 }
-                catch { }
-                return true;
-            }, IntPtr.Zero);
-            return d;
+                if (w.Title == null || w.Title.Length != len || !new ReadOnlySpan<char>(b, len).SequenceEqual(w.Title)) w.Title = new string(b, 0, len);
+                uint pid;
+                GetWindowThreadProcessId(h, out pid);
+                char* cn = stackalloc char[64];
+                int cl = GetClassNameRaw(h, cn, 64);
+                if (cl == 22 && new ReadOnlySpan<char>(cn, cl).SequenceEqual("ApplicationFrameWindow"))
+                {
+                    IntPtr core = FindWindowEx(h, IntPtr.Zero, "Windows.UI.Core.CoreWindow", null);
+                    uint cp = 0;
+                    if (core != IntPtr.Zero) GetWindowThreadProcessId(core, out cp);
+                    // Küçültülünce iç pencere ayrılır: son bilinen uygulama hatırlanır
+                    if (cp != 0) w.Pid = (int)cp;
+                    else if (w.Pid == 0) w.Pid = (int)pid;
+                }
+                else w.Pid = (int)pid;
+                w.Seen = winTick;
+                w.Hung = IsHungAppWindow(h);
+                WinInfo old;
+                if (!winRes.TryGetValue(w.Pid, out old)) winRes[w.Pid] = w;
+                else if (w.Hung && !old.Hung) winRes[w.Pid] = w;           // birden çok pencere: yanıt vermeyen öne alınır
+            }
+            catch { }
+            return true;
         }
 
         // ---- Diğer ----
@@ -841,9 +837,10 @@ namespace Nabiz
         static IntPtr ifRow;
         static readonly object ifLock = new object();
 
-        public static bool IfStats(int index, out long inOct, out long outOct, out bool hardware)
+        // linkBps: bağlantı hızı (bit/sn; Wi-Fi'de sürekli değişir), up: kart çalışıyor mu
+        public static bool IfStats(int index, out long inOct, out long outOct, out bool hardware, out long linkBps, out bool up)
         {
-            inOct = outOct = 0; hardware = false;
+            inOct = outOct = linkBps = 0; hardware = up = false;
             if (index <= 0) return false;
             lock (ifLock)
             {
@@ -855,6 +852,8 @@ namespace Nabiz
                     if (GetIfEntry2(ifRow) != 0) return false;
                     if (Marshal.ReadInt32(ifRow, 8) != index) return false;     // yerleşim denetimi
                     hardware = (Marshal.ReadByte(ifRow, 1152) & 1) != 0;       // InterfaceAndOperStatusFlags.HardwareInterface
+                    up = Marshal.ReadInt32(ifRow, 1156) == 1;                  // IfOperStatusUp
+                    linkBps = Marshal.ReadInt64(ifRow, 1192);                  // TransmitLinkSpeed
                     inOct = Marshal.ReadInt64(ifRow, 1208);                     // InOctets
                     outOct = Marshal.ReadInt64(ifRow, 1280);                    // OutOctets
                     return inOct >= 0 && outOct >= 0;
@@ -988,7 +987,7 @@ namespace Nabiz
                                     if (k == null) continue;
                                     string dn = ResolveRaw(k.GetValue("DisplayName") as string);
                                     string ds = ResolveRaw(k.GetValue("Description") as string);
-                                    if (dn != null || ds != null) res[name] = new[] { dn, ds };
+                                    if (dn != null || ds != null) lock (res) res[name] = new[] { dn, ds };
                                 }
                             }
                             catch { }
@@ -1043,10 +1042,11 @@ namespace Nabiz
                     for (int i = 0; i < count; i++)
                     {
                         var e = Marshal.PtrToStructure<ENUM_SERVICE_STATUS_PROCESS>(buf + i * es);
+                        string nm = Marshal.PtrToStringUni(e.ServiceName) ?? "", dn = Indirect(Marshal.PtrToStringUni(e.DisplayName));
                         list.Add(new SvcInfo
                         {
-                            Name = Marshal.PtrToStringUni(e.ServiceName) ?? "",
-                            DisplayName = Indirect(Marshal.PtrToStringUni(e.DisplayName)),
+                            Name = nm,
+                            DisplayName = string.IsNullOrEmpty(dn) ? nm : dn,
                             State = (int)e.CurrentState,
                             Pid = (int)e.ProcessId,
                             Type = e.ServiceType

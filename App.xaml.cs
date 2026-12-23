@@ -12,6 +12,15 @@ namespace Nabiz
         {
             // Tek kopya ve "her zaman yönetici" kararları artık Program.Main'de, WPF yüklenmeden verilir (3.22)
             ShowMsg = Native.RegisterWindowMessage("Nabiz.ShowWindow.7F3A");
+            // 4.1: tablolardaki ondalık sayılar Windows'un bölge ayarına göre yazılır ("8,6"). WPF bağlamaları varsayılan olarak
+            // hep İngilizce biçim kullanıyordu: tablolarda "8.6", kartlarda "8,6" görünüyordu.
+            try
+            {
+                var lang = System.Windows.Markup.XmlLanguage.GetLanguage(System.Globalization.CultureInfo.CurrentCulture.IetfLanguageTag);
+                FrameworkElement.LanguageProperty.OverrideMetadata(typeof(FrameworkElement), new FrameworkPropertyMetadata(lang));
+                FrameworkContentElement.LanguageProperty.OverrideMetadata(typeof(System.Windows.Documents.Run), new FrameworkPropertyMetadata(lang));
+            }
+            catch { }
             ShutdownMode = ShutdownMode.OnMainWindowClose;          // mini pencere açık kalsa da ana pencere kapanınca çık
             ColumnFit.Register();                                     // tüm tablolarda sütunlar taşmaz / kaybolmaz
             SmoothWheel.Register();                                   // fare tekerleğiyle yumuşak kaydırma (ayarlardan kapatılabilir)
@@ -22,7 +31,7 @@ namespace Nabiz
             // Beklenmeyen bir hata olursa uygulama kapanmasın, kullanıcıya haber verilsin
             DispatcherUnhandledException += OnUnhandled;
             // Arka plan görevlerindeki yakalanmamış hatalar uygulamayı kapatmasın
-            System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (s, ev) => ev.SetObserved();
+            System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (s, ev) => { ErrorLog.Write(ev.Exception); ev.SetObserved(); };
             base.OnStartup(e);
         }
 
@@ -31,6 +40,7 @@ namespace Nabiz
         void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
         {
             e.Handled = true;
+            ErrorLog.Write(e.Exception);
             // Aynı hata art arda tekrarlanırsa kullanıcı pencere yağmuruna tutulmasın
             if ((DateTime.UtcNow - lastErr).TotalSeconds < 10) return;
             lastErr = DateTime.UtcNow;

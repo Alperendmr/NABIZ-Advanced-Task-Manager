@@ -23,18 +23,27 @@ namespace Nabiz
 
         static Dictionary<string, string> toEn, toTr, foldEn, foldTr;
 
+        // Sözlük ilk çeviride bir kez kurulur. 4.1: kilitli; arka plandaki ölçüm ile arayüz ilk çeviriyi aynı anda isterse biri
+        // yarım kurulmuş sözlüğü kullanıp hata verebiliyordu.
+        static readonly object initGate = new object();
+        static volatile bool inited;
+
         static void Init()
         {
-            if (toEn != null) return;
-            toEn = LocData.Build();
-            toTr = new Dictionary<string, string>();
-            foreach (var kv in toEn)
-                if (!toTr.ContainsKey(kv.Value)) toTr[kv.Value] = kv.Key;
-            // Büyük/küçük harf farkını yok sayan eşleşme: "Görevi Sonlandır" da "Görevi sonlandır" gibi çevrilir
-            foldEn = new Dictionary<string, string>();
-            foldTr = new Dictionary<string, string>();
-            foreach (var kv in toEn) { string f = TypeAhead.Fold(kv.Key); if (!foldEn.ContainsKey(f)) foldEn[f] = kv.Value; }
-            foreach (var kv in toTr) { string f = TypeAhead.Fold(kv.Key); if (!foldTr.ContainsKey(f)) foldTr[f] = kv.Value; }
+            if (inited) return;
+            lock (initGate)
+            {
+                if (inited) return;
+                toEn = LocData.Build();
+                toTr = new Dictionary<string, string>(toEn.Count);
+                foreach (var kv in toEn) toTr.TryAdd(kv.Value, kv.Key);
+                // Büyük/küçük harf farkını yok sayan eşleşme: "Görevi Sonlandır" da "Görevi sonlandır" gibi çevrilir
+                foldEn = new Dictionary<string, string>(toEn.Count);
+                foldTr = new Dictionary<string, string>(toEn.Count);
+                foreach (var kv in toEn) foldEn.TryAdd(TypeAhead.Fold(kv.Key), kv.Value);
+                foreach (var kv in toTr) foldTr.TryAdd(TypeAhead.Fold(kv.Key), kv.Value);
+                inited = true;
+            }
         }
 
         public static void SetLang(string lang)
@@ -101,11 +110,14 @@ namespace Nabiz
             bool en = Lang == "en";
             var ci = CultureInfo.GetCultureInfo(en ? "en-US" : "tr-TR");
             var small = en ? smallEn : smallTr;
-            bool first = true;
+            bool first = true, inPar = false;
             for (int i = 0; i < words.Length; i++)
             {
                 string w = words[i];
                 if (w.Length == 0) continue;
+                // Parantez içi birden çok kelimeyse hepsi olduğu gibi kalır: "Duraklat (askıya al)"
+                if (inPar) { if (w.IndexOf(')') >= 0) inPar = false; continue; }
+                if (w[0] == '(' && w.IndexOf(')') < 0) { inPar = true; first = false; continue; }
                 if (w[0] == '(' || w[0] == '<' || w[0] == '"' || w[0] == '\'' ) { first = false; continue; }   // parantez içi: (resmon), (MB/s)
                 int k = 0;
                 while (k < w.Length && !char.IsLetterOrDigit(w[k])) k++;                         // ▾, ↓, “ gibi işaretleri atla

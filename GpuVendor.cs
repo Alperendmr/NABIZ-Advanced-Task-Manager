@@ -20,8 +20,12 @@ namespace Nabiz
             public string Luid;          // "luid_0x00000000_0x0000ABCD" (PDH örnek adındaki biçim); eşlenemezse null
             public double Util = -1;     // %
             public double MemUsedGb = -1, MemTotalGb = -1;
-            public double TempC = -1;
+            public double TempC = -1, CoreMhz = -1, MemMhz = -1, PowerW = -1, PowerMaxW = -1;
+            public int FanPct = -1;
         }
+
+        public static volatile bool Detailed;          // saat, güç ve fan da okunsun (yalnızca GPU ayrıntısı açıkken)
+        public static volatile bool OnBattery;
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int FnVoid();
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int FnCount(out uint n);
@@ -29,6 +33,8 @@ namespace Nabiz
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int FnUtil(IntPtr h, out Util u);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int FnMem(IntPtr h, out MemInfo m);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int FnTemp(IntPtr h, int sensor, out uint t);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int FnUint(IntPtr h, out uint v);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int FnPci(IntPtr h, [Out] byte[] info);
 
         [StructLayout(LayoutKind.Sequential)] struct Util { public uint Gpu; public uint Memory; }
         [StructLayout(LayoutKind.Sequential)] struct MemInfo { public ulong Total; public ulong Free; public ulong Used; }
@@ -38,7 +44,8 @@ namespace Nabiz
         static IntPtr lib;
         static FnUtil getUtil;
         static FnMem getMem;
-        static FnTemp getTemp;
+        static FnTemp getTemp, getClock;             // getClock(kart, 0 = çekirdek / 2 = bellek, out MHz)
+        static FnUint getPower, getLimit, getFan;
         static IntPtr[] devs = new IntPtr[0];
         static string[] luids = new string[0];
 
@@ -75,11 +82,25 @@ namespace Nabiz
                         if (handle(i, out h) == 0 && h != IntPtr.Zero) list.Add(h);
                     }
                     devs = list.ToArray();
-                    // NVIDIA kartlarını Windows'taki bağdaştırıcı kimliğiyle (LUID) eşle: sırayla (ikisi de PCI sırasıdır)
-                    var nv = Dxgi.AdapterLuids(0x10DE);
+                    getClock = Fn<FnTemp>("nvmlDeviceGetClockInfo");
+                    getPower = Fn<FnUint>("nvmlDeviceGetPowerUsage");
+                    getLimit = Fn<FnUint>("nvmlDeviceGetEnforcedPowerLimit");
+                    getFan = Fn<FnUint>("nvmlDeviceGetFanSpeed");
+                    // NVIDIA kartlarını Windows'taki bağdaştırıcı kimliğiyle (LUID) eşle: PCI yuva numarasına göre (4.1), okunamazsa
+                    // sırayla. Birden çok NVIDIA kartı olan bilgisayarda sıra farklı olabiliyor, değerler yer değiştiriyordu.
+                    var nv = Temps.Adapters().FindAll(a => a.Vendor == 0x10DE);
+                    var pci = Fn<FnPci>("nvmlDeviceGetPciInfo_v3") ?? Fn<FnPci>("nvmlDeviceGetPciInfo_v2");
                     luids = new string[devs.Length];
-                    if (nv.Count == devs.Length)
-                        for (int i = 0; i < devs.Length; i++) luids[i] = nv[i];
+                    for (int i = 0; i < devs.Length; i++)
+                    {
+                        var info = new byte[256];
+                        if (pci == null || pci(devs[i], info) != 0) continue;
+                        int bus = BitConverter.ToInt32(info, 20);               // busIdLegacy[16], domain, bus ...
+                        var hit = nv.Find(a => a.Bus == bus);
+                        if (hit != null) luids[i] = hit.Luid;
+                    }
+                    if (nv.Count == devs.Length && Array.TrueForAll(luids, l => l == null))
+                        for (int i = 0; i < devs.Length; i++) luids[i] = nv[i].Luid;
                     ok = devs.Length > 0;
                 }
                 catch { ok = false; }
@@ -92,26 +113,37 @@ namespace Nabiz
             return NativeLibrary.TryGetExport(lib, name, out p) ? (T)(object)Marshal.GetDelegateForFunctionPointer(p, typeof(T)) : null;
         }
 
-        // Her kartın anlık değerleri (okunamazsa boş liste)
-        public static List<Stat> Read()
+        // Her kartın anlık değerleri (okunamazsa boş liste). skip: bu LUID'li kart sorulmasın
+        public static List<Stat> Read(Func<string, bool> skip)
         {
             var res = new List<Stat>();
             if (!Available) return res;
             for (int i = 0; i < devs.Length; i++)
             {
+                if (skip != null && luids[i] != null && skip(luids[i])) continue;
                 var s = new Stat { Luid = luids[i] };
+                IntPtr d = devs[i];
                 try
                 {
                     Util u;
-                    if (getUtil(devs[i], out u) == 0 && u.Gpu <= 100) s.Util = u.Gpu;
+                    if (getUtil(d, out u) == 0 && u.Gpu <= 100) s.Util = u.Gpu;
                     MemInfo m;
-                    if (getMem != null && getMem(devs[i], out m) == 0 && m.Total > 0)
+                    if (getMem != null && getMem(d, out m) == 0 && m.Total > 0)
                     {
                         s.MemUsedGb = m.Used / 1073741824.0;
                         s.MemTotalGb = m.Total / 1073741824.0;
                     }
                     uint t;
-                    if (getTemp != null && getTemp(devs[i], 0, out t) == 0 && t > 0 && t < 130) s.TempC = t;
+                    if (getTemp != null && getTemp(d, 0, out t) == 0 && t > 0 && t < 130) s.TempC = t;
+                    if (Detailed)
+                    {
+                        uint v;
+                        if (getClock != null && getClock(d, 0, out v) == 0 && v > 0 && v < 10000) s.CoreMhz = v;
+                        if (getClock != null && getClock(d, 2, out v) == 0 && v > 0 && v < 100000) s.MemMhz = v;
+                        if (getPower != null && getPower(d, out v) == 0 && v > 0) s.PowerW = v / 1000.0;
+                        if (getLimit != null && getLimit(d, out v) == 0 && v > 0) s.PowerMaxW = v / 1000.0;
+                        if (getFan != null && getFan(d, out v) == 0 && v <= 100) s.FanPct = (int)v;
+                    }
                 }
                 catch { }
                 res.Add(s);
@@ -168,7 +200,7 @@ namespace Nabiz
         [DllImport("dxgi.dll")]
         static extern int CreateDXGIFactory1(ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out IDXGIFactory1 factory);
 
-        public sealed class Adapter { public string Luid, Name; public uint LuidLow, Vendor; public int LuidHigh; }
+        public sealed class Adapter { public string Luid, Name; public uint LuidLow, Vendor; public int LuidHigh, Bus = -1; }
 
         // Tüm donanım ekran kartları (yazılım / Microsoft Basic Render hariç); sıcaklık okuma için LUID ile
         public static List<Adapter> Adapters()
@@ -191,36 +223,6 @@ namespace Nabiz
                             string l = string.Format("luid_0x{0:X8}_0x{1:X8}", unchecked((uint)d.LuidHigh), d.LuidLow);
                             if (!res.Exists(x => x.Luid == l))
                                 res.Add(new Adapter { Luid = l, Name = (d.Description ?? "").Trim(), LuidLow = d.LuidLow, LuidHigh = d.LuidHigh, Vendor = d.VendorId });
-                        }
-                    }
-                    finally { Marshal.ReleaseComObject(a); }
-                }
-            }
-            catch { }
-            finally { if (f != null) try { Marshal.ReleaseComObject(f); } catch { } }
-            return res;
-        }
-
-        // Verilen üreticinin (0x10DE NVIDIA, 0x1002 AMD, 0x8086 Intel) kartları, sırayla, PDH LUID biçiminde
-        public static List<string> AdapterLuids(uint vendor)
-        {
-            var res = new List<string>();
-            IDXGIFactory1 f = null;
-            try
-            {
-                var iid = typeof(IDXGIFactory1).GUID;
-                if (CreateDXGIFactory1(ref iid, out f) != 0 || f == null) return res;
-                for (uint i = 0; i < 32; i++)
-                {
-                    IDXGIAdapter1 a;
-                    if (f.EnumAdapters1(i, out a) != 0 || a == null) break;
-                    try
-                    {
-                        DESC1 d;
-                        if (a.GetDesc1(out d) == 0 && d.VendorId == vendor && (d.Flags & 2) == 0)    // 2 = yazılım bağdaştırıcısı
-                        {
-                            string l = string.Format("luid_0x{0:X8}_0x{1:X8}", unchecked((uint)d.LuidHigh), d.LuidLow);
-                            if (!res.Contains(l)) res.Add(l);
                         }
                     }
                     finally { Marshal.ReleaseComObject(a); }

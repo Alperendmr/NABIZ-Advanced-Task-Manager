@@ -2,7 +2,6 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows.Media;
 using Microsoft.Win32;
@@ -42,266 +41,27 @@ namespace Nabiz
         }
     }
 
-    // ===================== AYARLAR (kalıcı) =====================
-    public static class AppSettings
-    {
-        public static string Theme = "dark";   // dark / light / system
-        public static int Interval = 1000;     // ms
-        public static bool Top = false;
-        public static string Lang = "tr";      // tr / en
-        public static string Accent = "";      // boş = temanın kendi rengi, ya da #RRGGBB
-        public static int Scale = 100;         // arayüz ölçeği (%)
-        public static int FontSize = 12;       // yazı boyutu
-        public static string Density = "normal"; // compact / normal / comfy
-        public static int Anim = 2;            // 0 kapalı, 1 az, 2 bol
-        public static bool Chips = true;       // işlemler sayfasındaki özet kutucukları
-        public static bool ChartFill = true;   // grafiklerde alan dolgusu
-        public static int ChartSpan = 60;      // grafik süresi (sn)
-        public static string StartPage = "proc";
-        public static bool TreeDefault = true;
-        public static bool HistSave = true;    // uygulama geçmişini diske kaydet
-        public static string HiddenCols = DefaultHidden;
-        // Sonradan eklenen, varsayılanda gizli sütunlar: eski ayar dosyasında yoklarsa bir kez gizlenir
-        public const string LateCols = "GpuEngine,PowerScore,PowerTrend";
-        public const string DefaultHidden = "GpuEngine,PowerScore,PowerTrend,User,Type,Threads,Handles,WinTitle,GpuMemMb,NetSent,NetRecv,NetTotSent,NetTotRecv,ReadMbs,WriteMbs,MemPct,PrivMb,PeakMb,CpuSec,Created,ParentPid,Desc,Company,Version,Arch,Session,Path";   // gizli işlem sütunları (SortMemberPath listesi)
-        public static string ColsVer = "";
-        public static string ColLayout = "";
-        public static string GridHidden = "";     // diğer tablolarda gizlenen sütunlar: "HistGrid:2,5;ServiceGrid:4"      // işlem sütunlarının sırası ve genişlikleri
-        public static string Sidebar = "auto";    // auto / wide / narrow
-        public static string Radius = "normal";   // sharp / normal / round
-        public static string FontFam = "variable"; // variable / segoe / consolas
-        public static bool Zebra = false;         // satırları şeritli göster
-        // Seçili işlemi listede takip et (liste kendiliğinden kayar). 3.21: varsayılan KAPALI; ayar adı "follow2"
-        // oldu ki eski sürümlerden kalan "açık" değeri taşınmasın (takip, listeyi istemeden aşağı çekiyordu).
-        public static bool Follow = false;
-        // İşlemler tablosunun son sıralaması (kapatıp açınca hatırlanır)
-        public static string ProcSort = "Name";
-        public static bool ProcSortDesc = false;
-        public static bool Heat = true, GridLines = true, Bits = false;
-        public static double LineW = 2;
-        public static bool AutoDetails = true;    // satıra tıklayınca ayrıntı açılsın
-        public static bool FreezeSort = true;     // ayrıntı açıkken liste yeniden sıralanmasın (açık kutu yer değiştirmesin)
-        public static int TopN = 8;               // ayrıntı sayfalarındaki "en çok kullanan" satır sayısı
-        public static bool ShowCores = false;
-        // Efektler
-        public static string WinFx = "none", Corners = "round", PageFx = "slide";
-        public static double AnimSpeed = 1;
-        public static bool UserSys = false;
-        // Kullanım kolaylığı
-        public static bool TrayIcon = false, MinToTray = false, CloseToTray = false, Hotkey = true, StartMin = false, Alerts = false;
-        public static int AlertTh = 90;
-        public static bool ConfirmEnd = false, TrayCpu = false;
-        public static bool ShowKernel = false, MinOnUse = false, AlwaysAdmin = false, AskEco = false;
-        public static string AdminTaskPath = "";  // yönetici görevinin (UAC sorusuz) kurulduğu exe yolu
-        public static string Rules = "";          // uygulama kuralları: "ad|öncelik|verimlilik;..."
-        public static string ColsSeen = "";       // kullanıcının gördüğü sonradan eklenen sütunlar
-        public static string WinRect = "";        // pencere konumu ve boyutu: "sol,üst,genişlik,yükseklik,büyük"
-        public static string CardAlpha = "solid", TextMode = "cleartype";
-        public static bool CardBorders = true, RowHoverFx = true, ChartGradient = true;      // kullanıcılar: Windows hesaplarını ayrı göster
-        public static bool FlowCharts = true, SmoothWheel = true;   // 3.23: akıcı grafik / tekerlek
-        public static bool ShowTemps = true;                         // 4.0: performans kartlarında sıcaklık
-        public static bool CardShadow = false, HoverLift = true, ChartGrid = true, ChartSmooth = false, StartFade = true;     // performans: tüm mantıksal işlemciler kartı
-
-        static string Dir
-        {
-            get
-            {
-                return System.IO.Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Nabiz");
-            }
-        }
-
-        public static string FilePath { get { return System.IO.Path.Combine(Dir, "settings.txt"); } }
-        public static string HistPath { get { return System.IO.Path.Combine(Dir, "history.txt"); } }
-        public static string HwPath { get { return System.IO.Path.Combine(Dir, "hardware.cache"); } }
-
-        static bool B(string v) { return v == "1"; }
-
-        public static void Load()
-        {
-            try
-            {
-                if (!File.Exists(FilePath)) return;
-                foreach (string line in File.ReadAllLines(FilePath))
-                {
-                    int i = line.IndexOf('=');
-                    if (i <= 0) continue;
-                    string k = line.Substring(0, i).Trim();
-                    string v = line.Substring(i + 1).Trim();
-                    int n;
-                    switch (k)
-                    {
-                        case "theme": if (v == "dark" || v == "light" || v == "system") Theme = v; break;
-                        case "interval": if (int.TryParse(v, out n) && n >= 250 && n <= 10000) Interval = n; break;
-                        case "top": Top = B(v); break;
-                        case "lang": if (v == "tr" || v == "en") Lang = v; break;
-                        case "accent": Accent = v; break;
-                        case "scale": if (int.TryParse(v, out n) && n >= 80 && n <= 160) Scale = n; break;
-                        case "fontsize": if (int.TryParse(v, out n) && n >= 10 && n <= 18) FontSize = n; break;
-                        case "density": if (v == "compact" || v == "normal" || v == "comfy") Density = v; break;
-                        case "anim": if (int.TryParse(v, out n) && n >= 0 && n <= 2) Anim = n; break;
-                        case "chips": Chips = B(v); break;
-                        case "chartfill": ChartFill = B(v); break;
-                        case "chartspan": if (int.TryParse(v, out n) && n >= 30 && n <= 600) ChartSpan = n; break;
-                        case "startpage": StartPage = v; break;
-                        case "tree2": TreeDefault = B(v); break;
-                        case "histsave": HistSave = B(v); break;
-                        case "hiddencols": HiddenCols = v; break;
-                        case "collayout": ColLayout = v; break;
-                        case "gridhidden": GridHidden = v; break;
-                        case "sidebar": if (v == "auto" || v == "wide" || v == "narrow") Sidebar = v; break;
-                        case "radius": if (v == "sharp" || v == "normal" || v == "round") Radius = v; break;
-                        case "fontfam": if (v == "variable" || v == "segoe" || v == "consolas") FontFam = v; break;
-                        case "zebra": Zebra = B(v); break;
-                        case "follow2": Follow = B(v); break;
-                        case "procsort": if (v.Length > 0 && v.Length < 40) ProcSort = v; break;
-                        case "procsortdesc": ProcSortDesc = B(v); break;
-                        case "autodetails": AutoDetails = B(v); break;
-                        case "freezesort": FreezeSort = B(v); break;
-                        case "heat": Heat = B(v); break;
-                        case "gridlines": GridLines = B(v); break;
-                        case "bits": Bits = B(v); break;
-                        case "linew": { double lw; if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out lw) && lw >= 1 && lw <= 4) LineW = lw; break; }
-                        case "showcores": ShowCores = B(v); break;
-                        case "winfx": WinFx = v; break;
-                        case "corners": Corners = v; break;
-                        case "pagefx": PageFx = v; break;
-                        case "animspeed": { double sp; if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out sp) && sp >= 0.3 && sp <= 3) AnimSpeed = sp; break; }
-                        case "cardshadow": CardShadow = B(v); break;
-                        case "usersys": UserSys = B(v); break;
-                        case "trayicon": TrayIcon = B(v); break;
-                        case "mintotray": MinToTray = B(v); break;
-                        case "closetotray": CloseToTray = B(v); break;
-                        case "hotkey": Hotkey = B(v); break;
-                        case "startmin": StartMin = B(v); break;
-                        case "alerts": Alerts = B(v); break;
-                        case "confirmend": ConfirmEnd = B(v); break;
-                        case "traycpu": TrayCpu = B(v); break;
-                        case "showkernel": ShowKernel = B(v); break;
-                        case "minonuse": MinOnUse = B(v); break;
-                        case "alwaysadmin": AlwaysAdmin = B(v); break;
-                        case "askeco": AskEco = B(v); break;
-                        case "rules": Rules = v; break;
-                        case "admintask": AdminTaskPath = v; break;
-                        case "colsseen": ColsSeen = v; break;
-                        case "winrect": WinRect = v; break;
-                        case "alertth": { int t; if (int.TryParse(v, out t) && t >= 50 && t <= 99) AlertTh = t; break; }
-                        case "cardalpha": CardAlpha = v; break;
-                        case "textmode": TextMode = v; break;
-                        case "cardborders": CardBorders = B(v); break;
-                        case "rowhover": RowHoverFx = B(v); break;
-                        case "chartgradient": ChartGradient = B(v); break;
-                        case "hoverlift": HoverLift = B(v); break;
-                        case "chartgrid": ChartGrid = B(v); break;
-                        case "flowcharts": FlowCharts = B(v); break;
-                        case "temps": ShowTemps = B(v); break;
-                        case "smoothwheel": SmoothWheel = B(v); break;
-                        case "chartsmooth": ChartSmooth = B(v); break;
-                        case "startfade": StartFade = B(v); break;
-                        case "topn": if (int.TryParse(v, out n) && n >= 3 && n <= 20) TopN = n; break;
-                    }
-                }
-            }
-            catch { }
-        }
-
-        public static void Save()
-        {
-            try
-            {
-                if (!Directory.Exists(Dir)) Directory.CreateDirectory(Dir);
-                File.WriteAllLines(FilePath, new[]
-                {
-                    "theme=" + Theme,
-                    "interval=" + Interval,
-                    "top=" + (Top ? "1" : "0"),
-                    "lang=" + Lang,
-                    "accent=" + Accent,
-                    "scale=" + Scale,
-                    "fontsize=" + FontSize,
-                    "density=" + Density,
-                    "anim=" + Anim,
-                    "chips=" + (Chips ? "1" : "0"),
-                    "chartfill=" + (ChartFill ? "1" : "0"),
-                    "chartspan=" + ChartSpan,
-                    "startpage=" + StartPage,
-                    "tree2=" + (TreeDefault ? "1" : "0"),
-                    "histsave=" + (HistSave ? "1" : "0"),
-                    "hiddencols=" + HiddenCols,
-                    "collayout=" + ColLayout,
-                    "gridhidden=" + GridHidden,
-                    "sidebar=" + Sidebar,
-                    "radius=" + Radius,
-                    "fontfam=" + FontFam,
-                    "zebra=" + (Zebra ? "1" : "0"),
-                    "follow2=" + (Follow ? "1" : "0"),
-                    "procsort=" + ProcSort,
-                    "procsortdesc=" + (ProcSortDesc ? "1" : "0"),
-                    "autodetails=" + (AutoDetails ? "1" : "0"),
-                    "freezesort=" + (FreezeSort ? "1" : "0"),
-                    "heat=" + (Heat ? "1" : "0"),
-                    "gridlines=" + (GridLines ? "1" : "0"),
-                    "bits=" + (Bits ? "1" : "0"),
-                    "linew=" + LineW.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    "showcores=" + (ShowCores ? "1" : "0"),
-                    "winfx=" + WinFx,
-                    "corners=" + Corners,
-                    "pagefx=" + PageFx,
-                    "animspeed=" + AnimSpeed.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    "cardshadow=" + (CardShadow ? "1" : "0"),
-                    "usersys=" + (UserSys ? "1" : "0"),
-                    "trayicon=" + (TrayIcon ? "1" : "0"),
-                    "mintotray=" + (MinToTray ? "1" : "0"),
-                    "closetotray=" + (CloseToTray ? "1" : "0"),
-                    "hotkey=" + (Hotkey ? "1" : "0"),
-                    "startmin=" + (StartMin ? "1" : "0"),
-                    "alerts=" + (Alerts ? "1" : "0"),
-                    "alertth=" + AlertTh,
-                    "confirmend=" + (ConfirmEnd ? "1" : "0"),
-                    "traycpu=" + (TrayCpu ? "1" : "0"),
-                    "showkernel=" + (ShowKernel ? "1" : "0"),
-                    "minonuse=" + (MinOnUse ? "1" : "0"),
-                    "alwaysadmin=" + (AlwaysAdmin ? "1" : "0"),
-                    "askeco=" + (AskEco ? "1" : "0"),
-                    "rules=" + Rules,
-                    "admintask=" + AdminTaskPath,
-                    "colsseen=" + ColsSeen,
-                    "winrect=" + WinRect,
-                    "cardalpha=" + CardAlpha,
-                    "textmode=" + TextMode,
-                    "cardborders=" + (CardBorders ? "1" : "0"),
-                    "rowhover=" + (RowHoverFx ? "1" : "0"),
-                    "chartgradient=" + (ChartGradient ? "1" : "0"),
-                    "hoverlift=" + (HoverLift ? "1" : "0"),
-                    "chartgrid=" + (ChartGrid ? "1" : "0"),
-                    "flowcharts=" + (FlowCharts ? "1" : "0"),
-                    "temps=" + (ShowTemps ? "1" : "0"),
-                    "smoothwheel=" + (SmoothWheel ? "1" : "0"),
-                    "chartsmooth=" + (ChartSmooth ? "1" : "0"),
-                    "startfade=" + (StartFade ? "1" : "0"),
-                    "topn=" + TopN
-                });
-            }
-            catch { }
-        }
-
-        public static void Reset()
-        {
-            Theme = "dark"; Interval = 1000; Top = false; Accent = ""; Scale = 100; FontSize = 12;
-            Density = "normal"; Anim = 2; Chips = true; ChartFill = true; ChartSpan = 60;
-            StartPage = "proc"; TreeDefault = true; HistSave = true; HiddenCols = DefaultHidden; ColLayout = ""; GridHidden = "";
-            WinFx = "none"; Corners = "round"; PageFx = "slide"; AnimSpeed = 1;
-            TrayIcon = false; MinToTray = false; CloseToTray = false; Hotkey = true; StartMin = false; Alerts = false; AlertTh = 90; ConfirmEnd = false; TrayCpu = false; ShowKernel = false; MinOnUse = false; AlwaysAdmin = false; AskEco = false; Rules = "";
-            CardAlpha = "solid"; TextMode = "cleartype"; CardBorders = true; RowHoverFx = true; ChartGradient = true;
-            CardShadow = false; HoverLift = true; ChartGrid = true; ChartSmooth = false; StartFade = true;
-            FlowCharts = true; SmoothWheel = true; ShowTemps = true;
-            Sidebar = "auto"; Radius = "normal"; FontFam = "variable"; Zebra = false; Follow = false; AutoDetails = true; FreezeSort = true; TopN = 8; Heat = true; GridLines = true; Bits = false; LineW = 2;
-        }
-    }
-
     // Biçimlendirme yardımcıları
     public static class Fmt
     {
+        // Yüzde: Türkçede "%12", İngilizcede "12%" yazılır. 0-100 arası metinler bir kez üretilir (saniyede onlarca kez yazılıyor)
+        static readonly string[] pctTr = new string[101], pctEn = new string[101];
+        public static string Pct(double v)
+        {
+            bool en = Loc.Lang == "en";
+            int i = (int)Math.Round(double.IsNaN(v) ? 0 : v, MidpointRounding.AwayFromZero);
+            if (i < 0 || i > 100) return en ? i + "%" : "%" + i;
+            var a = en ? pctEn : pctTr;
+            return a[i] ?? (a[i] = en ? i + "%" : "%" + i);
+        }
+
+        // Ondalıklı yüzde: "%3,4" / "3.4%"
+        public static string Pct1(double v)
+        {
+            string t = v.ToString("0.0");
+            return Loc.Lang == "en" ? t + "%" : "%" + t;
+        }
+
         // Bayt/sn (disk ve genel)
         public static string Rate(double b)
         {
@@ -330,290 +90,20 @@ namespace Nabiz
             return string.Format("{0:0} KB", b / 1024.0);
         }
 
+        // Süre: "4,2 sn", "3 dk 12 sn", "2 sa 5 dk"
+        public static string Span(double sec)
+        {
+            if (sec < 60) return sec.ToString(sec >= 0.05 && sec < 10 ? "0.0" : "0") + " " + Loc.T("sn");
+            var t = TimeSpan.FromSeconds(sec);
+            if (t.TotalMinutes < 60) return (int)t.TotalMinutes + " " + Loc.T("dk") + " " + t.Seconds + " " + Loc.T("sn");
+            return (int)t.TotalHours + " " + Loc.T("sa") + " " + t.Minutes + " " + Loc.T("dk");
+        }
+
         public static string Uptime(TimeSpan t)
         {
             if (Loc.Lang == "en") return string.Format("{0}d {1}h {2}m", t.Days, t.Hours, t.Minutes);
             return string.Format("{0}g {1}s {2}dk", t.Days, t.Hours, t.Minutes);
         }
-    }
-
-    // ===================== İŞLEMLER =====================
-    // Tabloda görünen tek bir işlem
-    public class ProcessItem : Notify
-    {
-        public int Pid { get; set; }
-        public string Name { get; set; }
-        public string Path { get; set; }
-        public int ParentPid { get; set; }
-        public long Created { get; set; }
-        public ImageSource Icon { get; set; }
-        public IntPtr Hwnd { get; set; }
-        public bool DetLoaded { get; set; }
-        bool showDetails;
-        public bool ShowDetails { get { return showDetails; } set { Set(ref showDetails, value); } }
-        public bool Placed;                       // ağaçta en az bir kez yerleştirildi (sıralama beklerken sıra korunur)
-        public void Touch(string name) { Raise(name); }   // canlı sıralamayı yeniden tetiklemek için
-        string typeKey = "bg";
-        public string TypeKey { get { return typeKey; } set { Set(ref typeKey, value); } }
-
-        double cpu, memMb, ioMbs, gpu, gpuMem, readMbs, writeMbs, memPct, privMb, peakMb, cpuSec;
-        double netSent, netRecv, netTotSent, netTotRecv;
-        int threads, handles, treeOrder, depth, childCount, session;
-        string priority = "", user = "", status = "Çalışıyor", type = "", winTitle = "", arch = "";
-        string desc = "", company = "", version = "", cmd = "", services = "", parentName = "";
-        bool eco, isLast;
-
-        public double Cpu { get { return cpu; } set { Set(ref cpu, value); } }
-        public double MemMb { get { return memMb; } set { Set(ref memMb, value); } }
-        public double IoMbs { get { return ioMbs; } set { Set(ref ioMbs, value); } }
-        public double ReadMbs { get { return readMbs; } set { Set(ref readMbs, value); } }
-        public double WriteMbs { get { return writeMbs; } set { Set(ref writeMbs, value); } }
-        public double Gpu { get { return gpu; } set { if (Set(ref gpu, value)) Raise("GpuText"); } }      // 3.21: sütun GpuText'e bağlı; bildirilmezse değer sekme değişene kadar donuk kalıyordu
-        public double GpuMemMb { get { return gpuMem; } set { Set(ref gpuMem, value); } }
-        public double MemPct { get { return memPct; } set { Set(ref memPct, value); } }
-        public double PrivMb { get { return privMb; } set { Set(ref privMb, value); } }
-        public double PeakMb { get { return peakMb; } set { Set(ref peakMb, value); } }
-        public double CpuSec { get { return cpuSec; } set { if (Set(ref cpuSec, value)) { Raise("CpuTimeText"); } } }
-        public int Threads { get { return threads; } set { Set(ref threads, value); } }
-        public int Handles { get { return handles; } set { Set(ref handles, value); } }
-        public int Session { get { return session; } set { Set(ref session, value); } }
-        public string Priority { get { return priority; } set { Set(ref priority, value); } }
-        public string User { get { return user; } set { Set(ref user, value); } }
-        public string Status { get { return status; } set { Set(ref status, value); } }
-        public bool Eco { get { return eco; } set { Set(ref eco, value); } }
-        public int TreeOrder { get { return treeOrder; } set { Set(ref treeOrder, value); } }
-        // Ağacın son kurulumundaki gerçek sıra. TreeOrder (listenin canlı sıralama anahtarı) yalnızca satır GÖRÜNÜRKEN
-        // buna eşitlenir; gizli satırın anahtarı değişince WPF onu süzgeci yok sayıp listeye geri ekliyordu (3.21.4).
-        public int PendingOrder;
-
-        // Uygulama / Arka plan / Windows işlemi
-        public string Type { get { return type; } set { Set(ref type, value); } }
-        public string WinTitle { get { return winTitle; } set { Set(ref winTitle, value); } }
-        public string Arch { get { return arch; } set { Set(ref arch, value); } }
-        public string Desc { get { return desc; } set { if (Set(ref desc, value)) Raise("Title"); } }
-        // Ayrıntı başlığı: açıklama yoksa işlem adı (boş başlık kalmasın)
-        public string Title { get { return string.IsNullOrWhiteSpace(desc) ? Name : desc; } }
-        public string PathText { get { return string.IsNullOrEmpty(Path) ? Loc.T("— (korumalı işlem, yol okunamadı)") : Path; } }
-        public string Company { get { return company; } set { Set(ref company, value); } }
-        public string Version { get { return version; } set { Set(ref version, value); } }
-
-        // Satır ayrıntısı için (seçilince tembel yüklenir)
-        public string Cmd { get { return cmd; } set { Set(ref cmd, value); } }
-        public string Services { get { return services; } set { Set(ref services, value); } }
-        public string ParentName { get { return parentName; } set { if (Set(ref parentName, value)) { Raise("ParentText"); } } }
-
-        // Ağ (ETW; yönetici gerekir). Bayt/sn.
-        public double NetSent { get { return netSent; } set { if (Set(ref netSent, value)) { Raise("NetBps"); Raise("NetText"); Raise("NetSentText"); } } }
-        public double NetRecv { get { return netRecv; } set { if (Set(ref netRecv, value)) { Raise("NetBps"); Raise("NetText"); Raise("NetRecvText"); } } }
-        public double NetTotSent { get { return netTotSent; } set { if (Set(ref netTotSent, value)) { Raise("NetTotSentText"); Raise("NetTotal"); } } }
-        public double NetTotRecv { get { return netTotRecv; } set { if (Set(ref netTotRecv, value)) { Raise("NetTotRecvText"); Raise("NetTotal"); } } }
-
-        public double NetBps { get { return netSent + netRecv; } }
-        public double NetTotal { get { return netTotSent + netTotRecv; } }
-        public string NetText { get { return NetMon.Running ? Fmt.NetRate(netSent + netRecv) : "—"; } }
-        public string NetSentText { get { return NetMon.Running ? Fmt.NetRate(netSent) : "—"; } }
-        public string NetRecvText { get { return NetMon.Running ? Fmt.NetRate(netRecv) : "—"; } }
-        public string NetTotSentText { get { return NetMon.Running ? Fmt.Bytes(netTotSent) : "—"; } }
-        public string NetTotRecvText { get { return NetMon.Running ? Fmt.Bytes(netTotRecv) : "—"; } }
-        public string GpuText { get { return gpu >= 0.05 ? gpu.ToString("0.0") : "0"; } }
-
-        // Görev Yöneticisi'ndeki "GPU motoru" (ör. "GPU 0 - 3D")
-        string gpuEngine = "";
-        public string GpuEngine { get { return gpuEngine; } set { Set(ref gpuEngine, value ?? ""); } }
-
-        // ---- Güç kullanımı (Görev Yöneticisi'ndeki gibi tahmini) ----
-        // Puan: CPU % + GPU % ve disk/ağ etkinliğinin ağırlıklı toplamı. Eğilim: son ~2 dakikanın yumuşatılmış ortalaması.
-        double power, powerTrend = -1;
-        string powerText = "", powerTrendText = "";
-        public double PowerScore { get { return power; } }
-        public double PowerTrend { get { return powerTrend < 0 ? 0 : powerTrend; } }
-        public string PowerText { get { return powerText; } }
-        public string PowerTrendText { get { return powerTrendText; } }
-
-        public void UpdatePower(double dtSec)
-        {
-            double score = cpu + gpu * 0.7 + ioMbs * 0.6 + (netSent + netRecv) / 1048576.0 * 2.0;
-            if (Math.Abs(score - power) > 0.01) { power = score; Raise("PowerScore"); }
-            double t = powerTrend < 0 ? score : powerTrend + (score - powerTrend) * Math.Min(1.0, dtSec / 120.0);
-            if (Math.Abs(t - powerTrend) > 0.01) { powerTrend = t; Raise("PowerTrend"); }
-            string a = PowerLevel(score), b = PowerLevel(t);
-            if (a != powerText) { powerText = a; Raise("PowerText"); }
-            if (b != powerTrendText) { powerTrendText = b; Raise("PowerTrendText"); }
-        }
-
-        public void ResetPowerText() { powerText = powerTrendText = ""; }
-
-        static string PowerLevel(double s)
-        {
-            return Loc.T(s < 0.3 ? "Çok düşük" : s < 2 ? "Düşük" : s < 8 ? "Orta" : s < 20 ? "Yüksek" : "Çok yüksek");
-        }
-
-        public string CpuTimeText
-        {
-            get
-            {
-                var t = TimeSpan.FromSeconds(cpuSec);
-                return string.Format("{0}:{1:00}:{2:00}", (int)t.TotalHours, t.Minutes, t.Seconds);
-            }
-        }
-
-        public string StartText
-        {
-            get
-            {
-                try { return Created > 0 ? DateTime.FromFileTime(Created).ToString("dd.MM.yyyy HH:mm:ss") : ""; }
-                catch { return ""; }
-            }
-        }
-
-        public string ParentText
-        {
-            get { return ParentPid > 0 ? (string.IsNullOrEmpty(parentName) ? "" : parentName + " ") + "(" + ParentPid + ")" : ""; }
-        }
-
-        // ---- Ağaç görünümü ----
-        public string Display { get { return Name; } }
-
-        public int Depth
-        {
-            get { return depth; }
-            set
-            {
-                if (depth == value) return;
-                depth = value;
-                Raise("Depth");
-            }
-        }
-
-        public int ChildCount
-        {
-            get { return childCount; }
-            set { if (childCount == value) return; childCount = value; Raise("ChildCount"); Raise("IsParent"); Raise("ChildBadge"); Raise("ArrowVisible"); Raise("ArrowGlyph"); Raise("ArrowTip"); }
-        }
-
-        public bool IsLast
-        {
-            get { return isLast; }
-            set { if (isLast == value) return; isLast = value; Raise("IsLast"); }
-        }
-
-        // ---- Görünen ağaç (süzgeç ve aramaya göre) ----
-        // Süzgeçte görünmeyen üst işlemler atlanır: satır, görünen en yakın üst işleme bağlanır.
-        // Böylece "Arka plan" seçiliyken boşlukta sarkan çizgiler oluşmaz.
-        int vdepth; bool vlast; bool[] guides = new bool[0];
-        public int VDepth { get { return vdepth; } }
-        public bool VLast { get { return vlast; } }
-        // Üst seviyelerin dikey çizgileri (true: o seviyede altta başka kardeş var, çizgi devam eder)
-        public bool[] Guides { get { return guides; } }
-        public void SetVisual(int d, bool last, bool[] g)
-        {
-            if (g == null) g = new bool[0];
-            if (d != vdepth) { vdepth = d; Raise("VDepth"); Raise("IsChild"); }
-            if (last != vlast) { vlast = last; Raise("VLast"); }
-            bool same = g.Length == guides.Length;
-            for (int i = 0; same && i < g.Length; i++) same = g[i] == guides[i];
-            if (!same) { guides = g; Raise("Guides"); }
-        }
-
-        // Genişlet / daralt oku (Windows Görev Yöneticisi gibi)
-        public static bool TreeMode;
-        public ProcessItem TreeParent;
-        public bool ExpandInit;                  // varsayılan açık/kapalı durumu bir kez belirlenir
-        bool expanded;
-        public bool IsExpanded
-        {
-            get { return expanded; }
-            set { if (expanded == value) return; expanded = value; Raise("IsExpanded"); Raise("ArrowGlyph"); Raise("ArrowTip"); }
-        }
-        public double ArrowSpace { get { return TreeMode ? 20 : 0; } }
-        public bool ArrowVisible { get { return TreeMode && childCount > 0; } }
-        // Alt işlemi olmayan satırda ok boş kalır ama yeri korunur (adlar hizalı durur)
-        public string ArrowGlyph { get { return ArrowVisible ? (expanded ? "▾" : "▸") : ""; } }
-        public string ArrowTip { get { return ArrowVisible ? Loc.T(expanded ? "Daralt" : "Genişlet") : null; } }
-        public void RaiseTree() { Raise("ArrowSpace"); Raise("ArrowVisible"); Raise("ArrowGlyph"); Raise("ArrowTip"); }
-        // Üst işlemlerden biri daraltılmışsa satır gizlenir
-        public bool HiddenByParent
-        {
-            get
-            {
-                int guard = 0;
-                for (var p = TreeParent; p != null && guard < 64; p = p.TreeParent, guard++) if (!p.expanded) return true;
-                return false;
-            }
-        }
-        // Daraltılmış bir grubun içinde kaldığı için gizli (canlı süzgeç bu özelliği izler)
-        bool treeHidden;
-        public bool TreeHidden { get { return treeHidden; } set { Set(ref treeHidden, value); } }
-        public bool IsChild { get { return vdepth > 0; } }
-        public bool IsParent { get { return childCount > 0; } }
-        // Kapalı grupta tüm alt işlemlerin sayısı, açık grupta doğrudan alt işlem sayısı
-        int groupCount;
-        public int GroupCount { get { return groupCount; } set { if (Set(ref groupCount, value)) Raise("ChildBadge"); } }
-        public string ChildBadge { get { return groupCount > 0 ? groupCount.ToString() : childCount > 0 ? childCount.ToString() : ""; } }
-    }
-
-    // Arka planda toplanan ham ölçüm
-    public class Sample
-    {
-        public int Pid;
-        public string Name;
-        public string Path;
-        public string User;
-        public int ParentPid;
-        public long Created;
-        public ImageSource Icon;
-        public double Cpu;
-        public double CpuSec;
-        public double MemMb;
-        public double PrivMb;
-        public double PeakMb;
-        public double IoBps;
-        public double ReadBps;
-        public double WriteBps;
-        public double NetSent;
-        public double NetRecv;
-        public double NetTotSent;
-        public double NetTotRecv;
-        public int Threads;
-        public int Handles;
-        public int Session;
-        public string Priority;
-        public bool Eco;
-        public string Type;
-        public string WinTitle;
-        public IntPtr Hwnd;
-        public string Arch;
-        public string Desc;
-        public string Company;
-        public string Version;
-    }
-
-    // Bir önceki ölçümün hatırlanması (fark hesabı için)
-    public class ProcState
-    {
-        public bool Init;
-        public long Created;
-        public long CpuTicks;
-        public ulong Read;
-        public ulong Write;
-        public long NetSent;
-        public long NetRecv;
-        public string Path = "";
-        public string User = "";
-        public int ParentPid;
-        public bool Eco;
-        public ImageSource Icon;
-        public string Arch = "";
-        public string Desc = "";
-        public string Company = "";
-        public string Version = "";
-        public bool InfoDone;
-    }
-
-    public class IfPrev
-    {
-        public long Rx;
-        public long Tx;
     }
 
     public class Snapshot
@@ -673,7 +163,7 @@ namespace Nabiz
         public double GpuTempC = -1;                                 // ekran kartı sıcaklığı (NVIDIA sürücüsü / Windows ekran sürücüsü)
         public string GpuTempSource = "";                            // "nvml" | "wddm"
         public int GpuFanRpm = -1;
-        public List<Temps.GpuTemp> GpuTemps = new List<Temps.GpuTemp>();   // 4.0: her kartın sıcaklığı
+        public List<GpuCard> Gpus = new List<GpuCard>();             // her kartın sıcaklığı, saati, gücü, motorları
         public Dictionary<int, double> DiskTemps = new Dictionary<int, double>();   // 4.0: fiziksel disk numarası → °C
         public string TempSource = "";                               // işlemci kutusu: "zone" (Windows sayacı) | "acpi" (WMI)
         public double GpuVendorMemGb = -1;                           // sürücünün bildirdiği kullanılan ekran belleği
@@ -738,13 +228,6 @@ namespace Nabiz
 
         public string this[int i] { get { return i >= 0 && i < v.Length ? v[i] : ""; } }
 
-        public bool Same(string[] a)
-        {
-            if (a.Length != v.Length) return false;
-            for (int i = 0; i < a.Length; i++) if (a[i] != v[i]) return false;
-            return true;
-        }
-
         public void Update(string[] a)
         {
             bool ch = a.Length != v.Length;
@@ -787,6 +270,10 @@ namespace Nabiz
         }
         public ImageSource Icon { get; set; }
         public string Path { get; set; }
+        string publisher = "";
+        public string Publisher { get { return publisher; } set { if (Set(ref publisher, value ?? "")) Raise("PublisherText"); } }
+        public string PublisherText { get { return publisher.Length > 0 ? publisher : "—"; } }
+        public bool IsMicrosoft { get { return publisher.IndexOf("Microsoft", StringComparison.OrdinalIgnoreCase) >= 0; } }
         public string Status { get { return status; } set { if (Set(ref status, value)) { Raise("IsRunning"); Raise("StatusText"); RaiseActions(); } } }
         public string StartType { get { return startType; } set { if (Set(ref startType, value)) { Raise("StartTypeText"); RaiseActions(); } } }
         // 3.21.4: düğmeler hizmetin durumuna göre etkin / soluk (çalışan hizmette "Başlat", duranda "Durdur" tıklanamaz)
@@ -863,6 +350,8 @@ namespace Nabiz
         public RegistryKey Hive;
         public string ApprovedName;
         public string ApprovedValue;
+        public string StoreKey;                 // Mağaza uygulaması: durumunun tutulduğu kayıt anahtarı (HKCU)
+        public int StoreState;                  // 0 kapalı, 1 kullanıcı kapattı, 2 açık, 3 / 4 ilkeyle kapalı / açık
     }
 
     public class UserRow : Notify
@@ -899,7 +388,34 @@ namespace Nabiz
         public string Path = "";
         public long FirstSeen;      // UTC ticks
         public long LastSeen;
-        public long NetSentBase;    // ETW toplamları işlem bitince kaybolur; farklar işlem başına izlenir
+        public string Name;
+        public ImageSource Icon;
+        public int Mark;            // en son hangi ölçümde görüldü
+        public double MemNow;       // o ölçümde aynı adlı işlemlerin toplam belleği
+        public bool Gone;           // listeden kaldırıldı (işlemlerin tuttuğu başvuru geçersiz)
+    }
+
+    // İşlem günlüğü satırı: hangi program ne zaman açıldı / kapandı
+    public class LogItem
+    {
+        public DateTime Time { get; set; }
+        public bool Start { get; set; }
+        public string Name { get; set; }
+        public int Pid { get; set; }
+        public string Path { get; set; }
+        public string User { get; set; }
+        public string Parent { get; set; }
+        public ImageSource Icon { get; set; }
+        public double Sec { get; set; }                  // açık kaldığı süre (yalnızca kapananlarda; bilinmiyorsa -1)
+        public string TimeText { get { return Time.Date == DateTime.Today ? Time.ToString("HH:mm:ss") : Time.ToString("dd.MM HH:mm:ss"); } }
+        public string KindText { get { return Loc.T(Start ? "Başladı" : "Kapandı"); } }
+        public string DurText
+        {
+            get
+            {
+                return Start || Sec < 0 ? "" : Fmt.Span(Sec);
+            }
+        }
     }
 
     public class HistItem : Notify
@@ -910,17 +426,28 @@ namespace Nabiz
         public string Name { get; set; }
         public string Path { get; set; }
         public ImageSource Icon { get; set; }
-        public double CpuSec { get { return cpuSec; } set { Set(ref cpuSec, value); } }
-        public double ReadMb { get { return readMb; } set { if (Set(ref readMb, value)) { Raise("DiskMb"); } } }
-        public double WriteMb { get { return writeMb; } set { if (Set(ref writeMb, value)) { Raise("DiskMb"); } } }
-        public double DiskMb { get { return readMb + writeMb; } }
-        public double SentMb { get { return sentMb; } set { if (Set(ref sentMb, value)) { Raise("NetMb"); } } }
-        public double RecvMb { get { return recvMb; } set { if (Set(ref recvMb, value)) { Raise("NetMb"); } } }
-        public double NetMb { get { return sentMb + recvMb; } }
-        public double PeakMem { get { return peakMem; } set { Set(ref peakMem, value); } }
+        public double CpuSec { get { return cpuSec; } set { if (Set(ref cpuSec, value)) Raise("CpuText"); } }
+        public double ReadMb { get { return readMb; } set { if (Set(ref readMb, value)) Raise("ReadText"); } }
+        public double WriteMb { get { return writeMb; } set { if (Set(ref writeMb, value)) Raise("WriteText"); } }
+        public double SentMb { get { return sentMb; } set { if (Set(ref sentMb, value)) Raise("SentText"); } }
+        public double RecvMb { get { return recvMb; } set { if (Set(ref recvMb, value)) Raise("RecvText"); } }
+        public double PeakMem { get { return peakMem; } set { if (Set(ref peakMem, value)) Raise("PeakText"); } }
         public int Running { get { return running; } set { if (Set(ref running, value)) { Raise("State"); Raise("IsRunning"); } } }
         public bool IsRunning { get { return running > 0; } }
-        public string State { get { return Loc.T(running > 0 ? "Çalışıyor" : "Çalışmıyor"); } }
+        // 4.1: değerler birimiyle yazılır ("1,4 GB"); başlıklar kısaldığı için tablo pencereye sığar
+        public string CpuText { get { return Fmt.Span(cpuSec); } }
+        public string ReadText { get { return Size(readMb); } }
+        public string WriteText { get { return Size(writeMb); } }
+        public string SentText { get { return Size(sentMb); } }
+        public string RecvText { get { return Size(recvMb); } }
+        public string PeakText { get { return Size(peakMem); } }
+        static string Size(double mb) { return mb < 0.05 ? "0" : mb < 10 ? mb.ToString("0.0") + " MB" : Fmt.Bytes(mb * 1048576.0); }
+        public string State { get { return Loc.T(running > 0 ? "Çalışıyor" : "Çalışmıyor") + (running > 1 ? " (" + running + ")" : ""); } }
         public string Last { get { return last; } set { Set(ref last, value); } }
+        // "Son görülme" sütununun sıralaması (4.1: tarih yazısına göre değil, zamana göre; çalışanlar en yeni sayılır).
+        // Çalışmayan ve değeri değişmeyen satırın yeniden hesaplanmaması için de kullanılır.
+        long seenAt;
+        public long SeenAt { get { return seenAt; } set { Set(ref seenAt, value); } }
+        public void LangChanged() { Raise("CpuText"); Raise("State"); }
     }
 }

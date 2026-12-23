@@ -32,9 +32,15 @@ namespace Nabiz
             if (!first && !Restart)
             {
                 // Zaten açık: çalışan NABIZ öne gelir, yeni pencere hiç oluşturulmaz
+                // (Windows, öndeki bu kopya izin vermezse çalışan pencerenin öne gelmesini engelliyordu)
+                try { Native.AllowSetForegroundWindow(-1); } catch { }
                 try { Native.PostMessage((IntPtr)0xFFFF, Native.RegisterWindowMessage("Nabiz.ShowWindow.7F3A"), IntPtr.Zero, IntPtr.Zero); } catch { }
                 return 0;
             }
+
+            // 4.1: arka planda (ör. bir Windows bileşeninin temizlik işinde) oluşan yakalanmamış hata uygulamayı aniden
+            // kapatmasın: hata günlüğe yazılır, uygulama çalışmaya devam eder.
+            try { System.Runtime.ExceptionServices.ExceptionHandling.SetUnhandledExceptionHandler(ex => { ErrorLog.Write(ex); return !(ex is OutOfMemoryException); }); } catch { }
 
             AppSettings.Load();
 
@@ -99,6 +105,33 @@ namespace Nabiz
                 // Windows bu görseli WPF yüklenmeden, kendi penceresinde hemen gösterir; ana pencere açılınca söner
                 var sp = new System.Windows.SplashScreen(typeof(Program).Assembly, AppSettings.Theme == "light" ? "splash-light.png" : "splash.png");
                 sp.Show(true, true);          // en üstte: başka bir program açıkken de görünür (3.22.1)
+            }
+            catch { }
+        }
+    }
+
+    // Hata günlüğü: %AppData%\Nabiz\errors.txt (en çok ~200 KB; Ayarlar → "Ayar klasörünü aç")
+    static class ErrorLog
+    {
+        static readonly object gate = new object();
+        static string last;
+
+        public static void Write(Exception ex)
+        {
+            try
+            {
+                string t = ex.ToString();
+                // Bilinen ve zararsız: olay izleme (ETW) açılamadığında TraceEvent kitaplığının temizlik kodu bu hatayı verir
+                if (t.Contains("ETWTraceEventSource.Dispose", StringComparison.Ordinal) && t.Contains(".Finalize()", StringComparison.Ordinal)) return;
+                lock (gate)
+                {
+                    if (t == last) return;                 // aynı hata art arda yazılmaz
+                    last = t;
+                    string f = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(AppSettings.FilePath), "errors.txt");
+                    System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(f));
+                    if (System.IO.File.Exists(f) && new System.IO.FileInfo(f).Length > 200000) System.IO.File.Delete(f);
+                    System.IO.File.AppendAllText(f, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + typeof(Program).Assembly.GetName().Version + "\r\n" + t + "\r\n\r\n");
+                }
             }
             catch { }
         }

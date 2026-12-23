@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
-using System.Threading.Tasks;
 using Microsoft.Diagnostics.Tracing;
 using Microsoft.Diagnostics.Tracing.Parsers;
 using Microsoft.Diagnostics.Tracing.Session;
@@ -88,7 +87,7 @@ namespace Nabiz
         {
             starting = true;
             stopping = false;
-            Task.Run(() =>
+            new Thread(() =>                         // kendi iş parçacığında (4.1; bkz. NetMon.Start)
             {
                 TraceEventSession s = null;
                 try
@@ -131,7 +130,7 @@ namespace Nabiz
                     if (ReferenceEquals(session, s)) session = null;
                     Last = new Stat[0];
                 }
-            });
+            }) { IsBackground = true, Name = "DiskMon" }.Start();
         }
 
         public static void Stop()

@@ -8,12 +8,13 @@
     <!-- Yalnızca bildirim alanı simgesi için (NotifyIcon) -->
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ImplicitUsings>disable</ImplicitUsings>
     <RootNamespace>Nabiz</RootNamespace>
     <AssemblyName>Nabiz</AssemblyName>
     <!-- Manifest dosyasi derleme sirasinda otomatik uretilir: klasorde app.manifest olmasa da her bilgisayarda derlenir -->
     <ApplicationManifest>$(MSBuildProjectDirectory)\obj\Nabiz.generated.manifest</ApplicationManifest>
-    <Version>4.0.0</Version>
+    <Version>4.1.1</Version>
     <!-- Kendi giriş noktası (Program.cs): tek kopya ve yönetici kararları WPF yüklenmeden verilir, açılış görseli gösterilir -->
     <StartupObject>Nabiz.Program</StartupObject>
     <!-- WFO0003: WinForms (yalnızca bildirim alanı simgesi için) DPI ayarının manifest yerine koddan yapılmasını önerir.
@@ -70,6 +71,11 @@
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.0" />
     <PackageReference Include="System.Management" Version="10.0.0" />
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.*" />
+  </ItemGroup>
+
+  <!-- Çözüm Gezgini'nde ana pencerenin parçaları MainWindow.xaml altında toplanır (derlemeyi etkilemez) -->
+  <ItemGroup>
+    <Compile Update="MainWindow.*.cs" DependentUpon="MainWindow.xaml" />
   </ItemGroup>
 
   <Target Name="NabizWriteManifest" BeforeTargets="PrepareForBuild;ResolveApplicationManifest;CoreCompile">

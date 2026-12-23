@@ -14,6 +14,21 @@ namespace Nabiz
     //    sürücüsü gerekir, Windows 11 bu tür sürücülerin çoğunu güvenlik nedeniyle engeller).
     //  • Bellek (RAM) ve ağ kartı için Windows bir sıcaklık kaynağı sunmaz.
     // Sıcaklıklar yavaş değiştiği için seyrek okunur (GPU 2 sn, işlemci 5 sn, disk 15 sn); arada son değer kullanılır.
+    // Bir ekran kartının canlı değerleri (bilinmeyenler -1)
+    public sealed class GpuCard
+    {
+        public string Luid, Name;
+        public double TempC = -1, CoreMhz = -1, MemMhz = -1, PowerW = -1, PowerMaxW = -1, PowerPct = -1, Util = -1, MemUsedGb = -1, MemTotalGb = -1;
+        public int FanRpm = -1, FanPct = -1;
+        public List<KeyValuePair<string, double>> Engines = new List<KeyValuePair<string, double>>();      // motor adı → %
+        public GpuCard Copy()
+        {
+            var g = (GpuCard)MemberwiseClone();
+            g.Engines = new List<KeyValuePair<string, double>>();
+            return g;
+        }
+    }
+
     public static class Temps
     {
         // ---------------- İşlemci / termal bölge ----------------
@@ -68,61 +83,104 @@ namespace Nabiz
         [DllImport("gdi32.dll")] static extern int D3DKMTQueryAdapterInfo(ref QUERYADAPTERINFO p);
         [DllImport("gdi32.dll")] static extern int D3DKMTCloseAdapter(ref CLOSEADAPTER p);
 
-        public sealed class GpuTemp { public string Luid, Name; public double TempC = -1; public int FanRpm = -1; }
+        // D3DKMT_NODE_PERFDATA: bir GPU motorunun saat hızı (Hz) ve gerilimi
+        [StructLayout(LayoutKind.Sequential)]
+        struct NODE_PERFDATA
+        {
+            public uint NodeOrdinal, PhysicalAdapterIndex;
+            public ulong Frequency, MaxFrequency, MaxFrequencyOC;
+            public uint Voltage, VoltageMax, VoltageMaxOC;
+            public ulong MaxTransitionLatency;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct ADAPTERADDRESS { public uint Bus, Device, Function; }
 
         static List<Dxgi.Adapter> adapters;
-        static DateTime adaptersAt = DateTime.MinValue, gpuAt = DateTime.MinValue;
-        static List<GpuTemp> gpuLast = new List<GpuTemp>();
+        static long adaptersAt, gpuAt = long.MinValue / 2;
+        static List<GpuCard> gpuLast = new List<GpuCard>();
         static bool gpuBroken;
 
-        // Her ekran kartının sıcaklığı (sürücü vermiyorsa TempC = -1)
-        public static List<GpuTemp> Gpus()
+        // Takılı ekran kartları (iki dakikada bir yeniden okunur; PCI yuva numarasıyla: NVIDIA sürücüsüyle eşlemek için)
+        internal static List<Dxgi.Adapter> Adapters()
         {
-            if (gpuBroken || (DateTime.UtcNow - gpuAt).TotalSeconds < 2) return gpuLast;
-            gpuAt = DateTime.UtcNow;
+            long now = Environment.TickCount64;
+            var a = adapters;
+            if (a != null && now - adaptersAt < 120000) return a;
+            a = Dxgi.Adapters();
+            foreach (var x in a)
+            {
+                ADAPTERADDRESS ad;
+                if (!gpuBroken && Query(x, 6, out ad, default(ADAPTERADDRESS))) x.Bus = (int)ad.Bus;      // KMTQAITYPE_ADAPTERADDRESS
+            }
+            adapters = a;
+            adaptersAt = now;
+            return a;
+        }
+
+        static bool Query<T>(Dxgi.Adapter a, int type, out T res, T init) where T : struct
+        {
+            res = init;
             try
             {
-                if (adapters == null || (DateTime.UtcNow - adaptersAt).TotalMinutes > 2)
-                {
-                    adapters = Dxgi.Adapters();
-                    adaptersAt = DateTime.UtcNow;
-                }
-                var res = new List<GpuTemp>();
-                int size = Marshal.SizeOf(typeof(ADAPTER_PERFDATA));
+                var op = new OPENADAPTERFROMLUID { LuidLow = a.LuidLow, LuidHigh = a.LuidHigh };
+                if (D3DKMTOpenAdapterFromLuid(ref op) != 0) return false;
+                int size = Marshal.SizeOf<T>();
                 IntPtr buf = Marshal.AllocHGlobal(size);
                 try
                 {
-                    foreach (var a in adapters)
-                    {
-                        var g = new GpuTemp { Luid = a.Luid, Name = a.Name };
-                        var op = new OPENADAPTERFROMLUID { LuidLow = a.LuidLow, LuidHigh = a.LuidHigh };
-                        if (D3DKMTOpenAdapterFromLuid(ref op) == 0)
-                        {
-                            try
-                            {
-                                var pd = new ADAPTER_PERFDATA();
-                                Marshal.StructureToPtr(pd, buf, false);
-                                var q = new QUERYADAPTERINFO { hAdapter = op.hAdapter, Type = 62, pData = buf, DataSize = (uint)size };   // 62 = KMTQAITYPE_ADAPTERPERFDATA
-                                if (D3DKMTQueryAdapterInfo(ref q) == 0)
-                                {
-                                    pd = (ADAPTER_PERFDATA)Marshal.PtrToStructure(buf, typeof(ADAPTER_PERFDATA));
-                                    double c = pd.Temperature / 10.0;
-                                    if (c > 1 && c < 150) g.TempC = c;
-                                    if (pd.FanRPM > 0 && pd.FanRPM < 20000) g.FanRpm = (int)pd.FanRPM;
-                                }
-                            }
-                            finally { var cl = new CLOSEADAPTER { hAdapter = op.hAdapter }; D3DKMTCloseAdapter(ref cl); }
-                        }
-                        res.Add(g);
-                    }
+                    Marshal.StructureToPtr(init, buf, false);
+                    var q = new QUERYADAPTERINFO { hAdapter = op.hAdapter, Type = type, pData = buf, DataSize = (uint)size };
+                    if (D3DKMTQueryAdapterInfo(ref q) != 0) return false;
+                    res = Marshal.PtrToStructure<T>(buf);
+                    return true;
                 }
-                finally { Marshal.FreeHGlobal(buf); }
+                finally
+                {
+                    Marshal.FreeHGlobal(buf);
+                    var cl = new CLOSEADAPTER { hAdapter = op.hAdapter };
+                    D3DKMTCloseAdapter(ref cl);
+                }
+            }
+            catch (EntryPointNotFoundException) { gpuBroken = true; return false; }      // eski Windows
+            catch (DllNotFoundException) { gpuBroken = true; return false; }
+        }
+
+        // Her ekran kartının sıcaklığı, fanı ve (detail: GPU ayrıntısı açıkken) saat / güç değerleri. Sürücü vermiyorsa -1 kalır.
+        public static List<GpuCard> Gpus(bool detail)
+        {
+            long now = Environment.TickCount64;
+            if (now - gpuAt < (detail ? 900 : 2000)) return Clone(gpuLast);
+            gpuAt = now;
+            try
+            {
+                var res = new List<GpuCard>();
+                foreach (var a in Adapters())
+                {
+                    var g = new GpuCard { Luid = a.Luid, Name = a.Name };
+                    res.Add(g);
+                    ADAPTER_PERFDATA pd;
+                    if (gpuBroken || !Query(a, 62, out pd, default(ADAPTER_PERFDATA))) continue;                 // KMTQAITYPE_ADAPTERPERFDATA
+                    double c = pd.Temperature / 10.0;
+                    if (c > 1 && c < 150) g.TempC = c;
+                    if (pd.FanRPM > 0 && pd.FanRPM < 20000) g.FanRpm = (int)pd.FanRPM;
+                    if (!detail) continue;
+                    if (pd.MemoryFrequency > 1000000) g.MemMhz = pd.MemoryFrequency / 1e6;
+                    if (pd.Power > 0 && pd.Power <= 2000) g.PowerPct = pd.Power / 10.0;                          // onda bir yüzde
+                    NODE_PERFDATA nd;
+                    if (Query(a, 61, out nd, default(NODE_PERFDATA)) && nd.Frequency > 1000000) g.CoreMhz = nd.Frequency / 1e6;   // 0. motor: 3D
+                }
                 gpuLast = res;
             }
-            catch (EntryPointNotFoundException) { gpuBroken = true; }      // eski Windows
-            catch (DllNotFoundException) { gpuBroken = true; }
             catch { }
-            return gpuLast;
+            return Clone(gpuLast);
+        }
+
+        static List<GpuCard> Clone(List<GpuCard> l)
+        {
+            var r = new List<GpuCard>(l.Count);
+            foreach (var g in l) r.Add(g.Copy());
+            return r;
         }
 
         // ---------------- Diskler (IOCTL) ----------------
@@ -134,6 +192,9 @@ namespace Nabiz
 
         [DllImport("kernel32.dll")]
         static extern bool CloseHandle(IntPtr h);
+
+        [DllImport("kernel32.dll")]
+        static extern bool GetDevicePowerState(IntPtr h, out bool on);
 
         static DateTime diskAt = DateTime.MinValue, probeAt = DateTime.MinValue;
         static Dictionary<int, double> diskLast = new Dictionary<int, double>();
@@ -167,7 +228,8 @@ namespace Nabiz
                 {
                     if (noTemp.Contains(i)) continue;
                     double c = DiskTemp(i);
-                    if (c > 0) res[i] = c; else noTemp.Add(i);
+                    if (c > 0) res[i] = c;
+                    else if (c != Asleep) noTemp.Add(i);
                 }
                 diskLast = res;
             }
@@ -182,12 +244,17 @@ namespace Nabiz
             return h == new IntPtr(-1) ? IntPtr.Zero : h;
         }
 
+        const double Asleep = -2;
+
         static double DiskTemp(int i)
         {
             IntPtr h = Open(i);
             if (h == IntPtr.Zero) return -1;
             try
             {
+                // Uyuyan sabit diske sıcaklık sorulmaz: soru diski uyandırır / hiç uyutmazdı (4.1)
+                bool on;
+                if (GetDevicePowerState(h, out on) && !on) return Asleep;
                 // STORAGE_PROPERTY_QUERY { PropertyId = 52 (StorageDeviceTemperatureProperty), QueryType = 0 (standart) }
                 var q = new byte[12];
                 BitConverter.GetBytes(52).CopyTo(q, 0);

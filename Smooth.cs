@@ -16,7 +16,11 @@ namespace Nabiz
     // Pencere simge durumundayken hiç çalışmaz (boşuna işlemci harcanmaz).
     static class Frames
     {
-        static readonly List<Func<bool>> jobs = new List<Func<bool>>();    // true dönerse iş sürüyor
+        // Step true dönerse iş sürüyor. Cancel: iş yarıda bırakılırsa (pencere küçültüldü / gizlendi, hata) çağrılır.
+        // 4.1: eskiden yarıda kalan işin sahibine haber verilmiyordu; kaydırma sürerken pencere küçültülürse o listede
+        // fare tekerleği uygulama kapanana kadar çalışmıyordu.
+        struct Job { public Func<bool> Step; public Action Cancel; }
+        static readonly List<Job> jobs = new List<Job>();
         static readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
         static bool hooked;
         static TimeSpan lastRt;
@@ -26,9 +30,12 @@ namespace Nabiz
         public static double Now { get { return hooked ? frameNow : clock.Elapsed.TotalMilliseconds; } }
         public static double Clock { get { return clock.Elapsed.TotalMilliseconds; } }
 
-        public static void Add(Func<bool> job)
+        // Pencere önde mi (arka plandayken grafik kayması daha seyrek kareyle çizilir; oyun / video oynatılırken yük azalır)
+        public static bool Active = true;
+
+        public static void Add(Func<bool> step, Action cancel = null)
         {
-            jobs.Add(job);
+            jobs.Add(new Job { Step = step, Cancel = cancel });
             if (hooked) return;
             hooked = true;
             frameNow = clock.Elapsed.TotalMilliseconds;
@@ -49,9 +56,13 @@ namespace Nabiz
             bool minimized = w != null && (w.WindowState == WindowState.Minimized || !w.IsVisible);
             for (int i = jobs.Count - 1; i >= 0; i--)
             {
-                bool keep;
-                try { keep = !minimized && jobs[i](); } catch { keep = false; }
-                if (!keep) jobs.RemoveAt(i);
+                var j = jobs[i];
+                bool keep = false, broken = minimized;
+                if (!minimized)
+                    try { keep = j.Step(); } catch { broken = true; }
+                if (keep && !broken) continue;
+                jobs.RemoveAt(i);
+                if (broken && j.Cancel != null) try { j.Cancel(); } catch { }
             }
             if (jobs.Count == 0)
             {
@@ -79,13 +90,28 @@ namespace Nabiz
         }
     }
 
-    // Fare tekerleğiyle yumuşak kaydırma: tekerlek her "tık"ta sayfayı birden atlatmak yerine ~0,18 sn'de, yavaşlayarak
-    // kaydırır. Art arda çevirmeler birikir (hedef ilerler). Yalnızca piksel kaydıran listelere / sayfalara uygulanır;
-    // satır satır kaydıran (eski tip) listelerde ve Ctrl / Shift basılıyken Windows'un davranışı korunur.
+    // Yumuşak kaydırma: ScrollViewer'ın konumu canlandırılamadığı için her karede elle ilerletilir.
+    //  • Tekerlek: her "tık"ta sayfayı birden atlatmak yerine ~0,2 sn'de, yavaşlayarak kaydırır. Art arda çevirmeler
+    //    birikir (hedef ilerler). Yalnızca piksel kaydıran listelere / sayfalara uygulanır; satır satır kaydıran (eski
+    //    tip) listelerde ve Ctrl / Shift basılıyken Windows'un davranışı korunur.
+    //  • To(): kodun istediği kaydırmalar (seçili işlemi takip, "seçili işleme git"). 4.1: bunların ayrı bir motoru
+    //    vardı; ikisi birleştirildi, "Animasyon hızı" ayarına da uyuyor.
     static class SmoothWheel
     {
         public static bool Enabled = true;
-        sealed class St { public double From, Target, T0, Dur; public bool On; }
+        sealed class St
+        {
+            public double From, Target, T0, Dur;
+            public bool On;
+            public Action Done;
+            public void Finish()
+            {
+                On = false;
+                var d = Done;
+                Done = null;
+                if (d != null) d();
+            }
+        }
         static readonly ConditionalWeakTable<ScrollViewer, St> states = new ConditionalWeakTable<ScrollViewer, St>();
 
         public static void Register()
@@ -111,25 +137,62 @@ namespace Nabiz
             double target = Math.Max(0, Math.Min(sv.ScrollableHeight, basis - e.Delta / 120.0 * step));
             if (Math.Abs(target - sv.VerticalOffset) < 0.5 && !st.On) return;          // kenarda: dış sayfa kaysın
             e.Handled = true;
+            // Hızlı art arda çevirmelerde süre kısalır: liste parmağı izler, geride kalmaz
+            Go(sv, st, target, st.On ? 140 : 200);
+        }
+
+        // Süren kaydırmayı olduğu yerde bırakır (kullanıcı kaydırma çubuğunu tuttu, sayfa değişti ...)
+        public static void Stop(ScrollViewer sv)
+        {
+            St st;
+            if (sv == null || !states.TryGetValue(sv, out st) || !st.On) return;
+            st.From = st.Target = sv.VerticalOffset;
+            st.T0 = -1e9;                                  // sonraki karede hareketsiz biter
+        }
+
+        // Kodun istediği yumuşak kaydırma; bitince (ya da kullanıcı tekerlekle devralınca) done çağrılır
+        public static void To(ScrollViewer sv, double target, double ms, Action done)
+        {
+            target = Math.Max(0, Math.Min(sv.ScrollableHeight, target));
+            var st = states.GetValue(sv, _ => new St());
+            if (AppSettings.Anim == 0 || Math.Abs(target - sv.VerticalOffset) < 1)
+            {
+                sv.ScrollToVerticalOffset(target);
+                st.Target = target; st.From = target;
+                if (done != null) done();
+                return;
+            }
+            Go(sv, st, target, ms);
+            st.Done = done;
+        }
+
+        static void Go(ScrollViewer sv, St st, double target, double ms)
+        {
             st.From = sv.VerticalOffset;
             st.Target = target;
             st.T0 = Frames.Now;
-            // Hızlı art arda çevirmelerde süre kısalır: liste parmağı izler, geride kalmaz
-            st.Dur = (st.On ? 140.0 : 200.0) * AppSettings.AnimSpeed;
-            if (st.On) return;
+            st.Dur = Math.Max(1, ms * AppSettings.AnimSpeed);
+            if (st.On)
+            {
+                var old = st.Done;                     // önceki istek yarıda devralındı
+                st.Done = null;
+                if (old != null) old();
+                return;
+            }
             st.On = true;
             var wr = new WeakReference<ScrollViewer>(sv);
             Frames.Add(() =>
             {
                 ScrollViewer s;
-                if (!wr.TryGetTarget(out s) || !s.IsVisible) { st.On = false; return false; }
-                double t = Math.Min(1, (Frames.Now - st.T0) / Math.Max(1, st.Dur));
-                double k = 1 - Math.Pow(1 - t, 4);                  // yumuşak yavaşlama (dördüncü derece)
+                if (!wr.TryGetTarget(out s) || !s.IsVisible) { st.Finish(); return false; }
+                double t = Math.Min(1, (Frames.Now - st.T0) / st.Dur);
+                double u = 1 - t, k = 1 - u * u * u * u;            // yumuşak yavaşlama (dördüncü derece)
                 double y = st.From + (st.Target - st.From) * k;
                 if (Math.Abs(y - s.VerticalOffset) >= 0.25 || t >= 1) s.ScrollToVerticalOffset(t >= 1 ? st.Target : y);
-                if (t >= 1) { st.On = false; return false; }
-                return true;
-            });
+                if (t < 1) return true;
+                st.Finish();
+                return false;
+            }, st.Finish);
         }
     }
 }

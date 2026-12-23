@@ -1,0 +1,7 @@
+SIMGE SECENEKLERI
+A = Nabiz cizgisi   B = Gosterge   C = Cubuklar   D = Kalp   E = Halka (su an kullanilan)   F = Grafik
+Onizleme: simge-secenekleri.png
+
+Simgeyi degistirmek icin: istedigin harfin .ico dosyasini kopyala, proje klasorundeki Nabiz.ico'nun
+uzerine yapistir (adi Nabiz.ico olmali), sonra build.bat ile yeniden derle.
+Gorev cubugu, pencere basligi, exe ve bildirim alani simgesi birlikte degisir.

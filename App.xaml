@@ -2,6 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:Nabiz"
+             xmlns:sys="clr-namespace:System;assembly=System.Runtime"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
         <ResourceDictionary>
@@ -36,7 +37,10 @@
 
             <ControlTemplate x:Key="VScroll" TargetType="ScrollBar">
                 <Grid Background="Transparent">
+                    <!-- Uzun listelerde tutamak en az 32 px kalır (WPF bu değerin yarısını kullanır); eskiden 300 işlemde 4-5 px'e
+                         kadar küçülüyor, fareyle yakalanmıyordu (4.1) -->
                     <Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True">
+                        <Track.Resources><sys:Double x:Key="{x:Static SystemParameters.VerticalScrollBarButtonHeightKey}">64</sys:Double></Track.Resources>
                         <Track.DecreaseRepeatButton>
                             <RepeatButton Command="ScrollBar.PageUpCommand" Template="{StaticResource EmptyRepeat}"/>
                         </Track.DecreaseRepeatButton>
@@ -53,6 +57,7 @@
             <ControlTemplate x:Key="HScroll" TargetType="ScrollBar">
                 <Grid Background="Transparent">
                     <Track x:Name="PART_Track" Orientation="Horizontal">
+                        <Track.Resources><sys:Double x:Key="{x:Static SystemParameters.HorizontalScrollBarButtonWidthKey}">64</sys:Double></Track.Resources>
                         <Track.DecreaseRepeatButton>
                             <RepeatButton Command="ScrollBar.PageLeftCommand" Template="{StaticResource EmptyRepeat}"/>
                         </Track.DecreaseRepeatButton>
@@ -87,8 +92,20 @@
                 <Setter Property="Padding" Value="10,6"/>
             </Style>
 
+            <!-- Klavye odağı (Tab): temaya uygun yuvarlak çerçeve; Windows'un noktalı dikdörtgeni yerine (4.1) -->
+            <Style x:Key="FocusRing">
+                <Setter Property="Control.Template">
+                    <Setter.Value>
+                        <ControlTemplate>
+                            <Rectangle RadiusX="10" RadiusY="10" Margin="-2" StrokeThickness="1.5" Stroke="{DynamicResource Accent}" SnapsToDevicePixels="True"/>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
             <!-- ================= DÜĞMELER ================= -->
             <Style TargetType="Button">
+                <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
                 <Setter Property="Background" Value="{DynamicResource BtnBg}"/>
                 <Setter Property="Foreground" Value="{DynamicResource BtnFg}"/>
                 <Setter Property="Padding" Value="16,9"/>
@@ -166,6 +183,7 @@
 
             <!-- ================= YAN MENÜ ================= -->
             <Style x:Key="NavBtn" TargetType="RadioButton">
+                <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
                 <Setter Property="Foreground" Value="{DynamicResource NavText}"/>
                 <Setter Property="FontSize" Value="14"/>
                 <Setter Property="Cursor" Value="Hand"/>
@@ -250,6 +268,7 @@
 
             <!-- Seçenek düğmesi (tema, yenileme hızı vb. için) -->
             <Style x:Key="SegBtn" TargetType="RadioButton">
+                <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
                 <Setter Property="Foreground" Value="{DynamicResource BtnFg}"/>
                 <Setter Property="Cursor" Value="Hand"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
@@ -350,6 +369,7 @@
 
             <!-- Araç listesi öğesi: simge + ad + tek satırlık açıklama -->
             <Style x:Key="ToolItem" TargetType="RadioButton">
+                <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
                 <Setter Property="Foreground" Value="{DynamicResource Text}"/>
                 <Setter Property="Cursor" Value="Hand"/>
                 <Setter Property="Margin" Value="0,0,0,4"/>
@@ -410,6 +430,7 @@
 
             <!-- ================= ONAY KUTUSU ================= -->
             <Style TargetType="CheckBox">
+                <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
                 <Setter Property="Foreground" Value="{DynamicResource Text2}"/>
                 <Setter Property="Cursor" Value="Hand"/>
                 <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -557,10 +578,12 @@
             <Style x:Key="CellAmber" TargetType="TextBlock">
                 <Setter Property="Foreground" Value="{DynamicResource cNet}"/>
                 <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
             </Style>
             <Style x:Key="CellGreen" TargetType="TextBlock">
                 <Setter Property="Foreground" Value="{DynamicResource hGreen}"/>
                 <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
             </Style>
             <Style x:Key="CellCyan" TargetType="TextBlock">
                 <Setter Property="Foreground" Value="{DynamicResource cCpu}"/>
@@ -607,6 +630,19 @@
                 <Setter Property="Foreground" Value="{DynamicResource vStatus}"/>
                 <Setter Property="VerticalAlignment" Value="Center"/>
                 <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                <Style.Triggers>
+                    <!-- 4.1: verimlilik modu yeşil, askıda soluk, yanıt vermiyor kırmızı -->
+                    <DataTrigger Binding="{Binding StatusLevel}" Value="1">
+                        <Setter Property="Foreground" Value="{DynamicResource hGreen}"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding StatusLevel}" Value="2">
+                        <Setter Property="Foreground" Value="{DynamicResource TextDim}"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding StatusLevel}" Value="3">
+                        <Setter Property="Foreground" Value="{DynamicResource hRed}"/>
+                        <Setter Property="FontWeight" Value="SemiBold"/>
+                    </DataTrigger>
+                </Style.Triggers>
             </Style>
 
             <!-- Satır ayrıntısı yazıları -->
@@ -653,7 +689,7 @@
             <Style TargetType="ContextMenu">
                 <Setter Property="Foreground" Value="{DynamicResource Text}"/>
                 <Setter Property="HasDropShadow" Value="False"/>
-                <Setter Property="MaxHeight" Value="560"/>
+                <Setter Property="MaxHeight" Value="720"/>
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="ContextMenu">
@@ -764,6 +800,8 @@
                 <Setter Property="CanUserResizeRows" Value="False"/>
                 <Setter Property="SelectionMode" Value="Single"/>
                 <Setter Property="SelectionUnit" Value="FullRow"/>
+                <!-- Tablo açılınca ilk satır kendiliğinden seçilmesin -->
+                <Setter Property="IsSynchronizedWithCurrentItem" Value="False"/>
                 <Setter Property="HorizontalScrollBarVisibility" Value="Auto"/>
                 <Setter Property="EnableRowVirtualization" Value="True"/>
                 <!-- Piksel kaydırma: açık ayrıntı alanı tek tekerlek hareketinde atlanmaz; sanallaştırma ve geri dönüşüm açık kalır -->
@@ -809,8 +847,9 @@
                                               Visibility="Collapsed" RenderTransformOrigin="0.5,0.5"/>
                                     </Grid>
                                 </Border>
-                                <!-- Sütun sınırı: her başlığın sağ kenarında ince dikey çizgi (başlıklar tek bir şerit gibi görünmez) -->
-                                <Rectangle x:Name="sep" Width="1" HorizontalAlignment="Right" Margin="0,10,0,10"
+                                <!-- Sütun sınırı: her başlığın sağ kenarında ince dikey çizgi (başlıklar tek bir şerit gibi görünmez).
+                                     1 px içeride: küsuratlı sütun genişliğinde yandaki başlık çizginin üstünü örtüp kaybediyordu (4.1) -->
+                                <Rectangle x:Name="sep" Width="1" HorizontalAlignment="Right" Margin="0,10,1,10"
                                            Fill="{DynamicResource HeaderSep}" IsHitTestVisible="False" SnapsToDevicePixels="True"/>
                                 <Thumb x:Name="PART_LeftHeaderGripper" HorizontalAlignment="Left" Width="6"
                                        Cursor="SizeWE" Template="{StaticResource GripTemplate}"/>
@@ -820,7 +859,7 @@
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
                                     <Setter TargetName="bd" Property="Background" Value="{DynamicResource RowHover}"/>
-                                    <Setter TargetName="sep" Property="Margin" Value="0,6,0,6"/>
+                                    <Setter TargetName="sep" Property="Margin" Value="0,6,1,6"/>
                                 </Trigger>
                                 <!-- Tablonun sağındaki boş dolgu başlığında çizgi olmaz. (Dolgu başlığı tıklanamaz; "Column"
                                      bir bağımlılık özelliği olmadığı için tetikleyicide kullanılamaz, 3.14'teki açılış hatası buydu.) -->
@@ -887,6 +926,7 @@
 
             <!-- Protokol süzgeci düğmesi -->
             <Style x:Key="ProtoTog" TargetType="ToggleButton">
+                <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
                 <Setter Property="Cursor" Value="Hand"/>
                 <Setter Property="Margin" Value="0,0,8,0"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
